@@ -32,12 +32,12 @@ type WeatherService struct {
 func NewWeatherService() *WeatherService {
 	lat, _ := strconv.ParseFloat(os.Getenv("WEATHER_LATITUDE"), 64)
 	if lat == 0 {
-		lat = 51.5074
+		lat = 53.4830
 	}
 
 	lon, _ := strconv.ParseFloat(os.Getenv("WEATHER_LONGITUDE"), 64)
 	if lon == 0 {
-		lon = -0.1278
+		lon = -2.2931
 	}
 
 	ttl := 15 * time.Minute
