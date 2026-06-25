@@ -11,17 +11,19 @@ import (
 )
 
 type WeatherData struct {
-	TempCelsius     float64 `json:"temp"`
-	ConditionText   string  `json:"condition"`
-	IconCode        string  `json:"icon_code"`
-	HighCelsius     float64 `json:"high"`
-	LowCelsius      float64 `json:"low"`
+	TempCelsius   float64 `json:"temp"`
+	ConditionText string  `json:"condition"`
+	IconCode      string  `json:"icon_code"`
+	HighCelsius   float64 `json:"high"`
+	LowCelsius    float64 `json:"low"`
+	LocationName  string  `json:"location"`
 }
 
 type WeatherService struct {
 	client    *http.Client
 	latitude  float64
 	longitude float64
+	location  string
 
 	mu      sync.RWMutex
 	cache   *WeatherData
@@ -47,10 +49,16 @@ func NewWeatherService() *WeatherService {
 		}
 	}
 
+	location := os.Getenv("WEATHER_LOCATION")
+	if location == "" {
+		location = "Salford"
+	}
+
 	return &WeatherService{
 		client:    &http.Client{Timeout: 10 * time.Second},
 		latitude:  lat,
 		longitude: lon,
+		location:  location,
 		ttl:       ttl,
 	}
 }
@@ -132,6 +140,7 @@ func (w *WeatherService) fetch() (*WeatherData, error) {
 		IconCode:      iconCode,
 		HighCelsius:   high,
 		LowCelsius:    low,
+		LocationName:  w.location,
 	}, nil
 }
 
