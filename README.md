@@ -87,28 +87,28 @@ See `plans/` for the full implementation plan.
 
 - [Confluence — Glance Project Overview](https://davek.atlassian.net/wiki/spaces/GLA/pages/44695576)
 - [Confluence — Implementation Plan](https://davek.atlassian.net/wiki/spaces/GLA/pages/44859393)
-- [Jira — CCW Project Board](https://davek.atlassian.net/jira/software/projects/CCW)
+- [Jira — GLA Project Board](https://davek.atlassian.net/jira/software/projects/GLA)
 
-### Jira Epic Stories
-
-| Issue | Summary |
-|-------|---------|
-| [CCW-14](https://davek.atlassian.net/browse/CCW-14) | Glance Backend — Go API Server |
-| [CCW-15](https://davek.atlassian.net/browse/CCW-15) | Glance ESP32 — MicroPython Firmware |
-| [CCW-16](https://davek.atlassian.net/browse/CCW-16) | Glance Sonos — UPnP Integration |
-| [CCW-17](https://davek.atlassian.net/browse/CCW-17) | Glance Weather — Open-Meteo Integration |
-| [CCW-18](https://davek.atlassian.net/browse/CCW-18) | Glance Photos — Upload Management & Service |
-| [CCW-19](https://davek.atlassian.net/browse/CCW-19) | Glance Integration Testing |
-
-### Backend Subtask Stories
+### Epic Stories
 
 | Issue | Summary |
 |-------|---------|
-| [CCW-20](https://davek.atlassian.net/browse/CCW-20) | Database schema — photos & panel_config tables |
-| [CCW-21](https://davek.atlassian.net/browse/CCW-21) | Go backend core — router, auth, health, version |
-| [CCW-22](https://davek.atlassian.net/browse/CCW-22) | Panel API endpoints — weather, photo, sonos, panels list |
-| [CCW-23](https://davek.atlassian.net/browse/CCW-23) | Weather service — Open-Meteo client with caching |
-| [CCW-24](https://davek.atlassian.net/browse/CCW-24) | Photo service — upload, convert, store, serve |
-| [CCW-25](https://davek.atlassian.net/browse/CCW-25) | Admin web UI — photo management & panel config |
-| [CCW-26](https://davek.atlassian.net/browse/CCW-26) | Dockerize — Dockerfile & docker-compose |
-| [CCW-27](https://davek.atlassian.net/browse/CCW-27) | CI/CD pipeline — tests, lint, build, version tags |
+| [GLA-1](https://davek.atlassian.net/browse/GLA-1) | Glance Backend — Go API Server |
+| [GLA-2](https://davek.atlassian.net/browse/GLA-2) | Glance ESP32 — MicroPython Firmware |
+| [GLA-3](https://davek.atlassian.net/browse/GLA-3) | Glance Sonos — UPnP Integration |
+| [GLA-4](https://davek.atlassian.net/browse/GLA-4) | Glance Weather — Open-Meteo Integration |
+| [GLA-5](https://davek.atlassian.net/browse/GLA-5) | Glance Photos — Upload Management & Service |
+| [GLA-6](https://davek.atlassian.net/browse/GLA-6) | Glance Integration Testing |
+
+### Backend Subtask Stories (GLA-1)
+
+| Issue | Summary |
+|-------|---------|
+| [GLA-7](https://davek.atlassian.net/browse/GLA-7) | Database schema — photos & panel_config tables |
+| [GLA-8](https://davek.atlassian.net/browse/GLA-8) | Go backend core — router, auth, health, version |
+| [GLA-9](https://davek.atlassian.net/browse/GLA-9) | Panel API endpoints — weather, photo, sonos, panels list |
+| [GLA-10](https://davek.atlassian.net/browse/GLA-10) | Weather service — Open-Meteo client with caching |
+| [GLA-11](https://davek.atlassian.net/browse/GLA-11) | Photo service — upload, convert, store, serve |
+| [GLA-12](https://davek.atlassian.net/browse/GLA-12) | Admin web UI — photo management & panel config |
+| [GLA-13](https://davek.atlassian.net/browse/GLA-13) | Dockerize — Dockerfile & docker-compose |
+| [GLA-14](https://davek.atlassian.net/browse/GLA-14) | CI/CD pipeline — tests, lint, build, version tags |
