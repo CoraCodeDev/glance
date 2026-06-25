@@ -85,8 +85,8 @@ See `plans/` for the full implementation plan.
 
 ## Links
 
-- [Confluence — Glance Project Overview](https://davek.atlassian.net/wiki/spaces/CCW/pages/44695553)
-- [Confluence — Implementation Plan](https://davek.atlassian.net/wiki/spaces/CCW/pages/44662786)
+- [Confluence — Glance Project Overview](https://davek.atlassian.net/wiki/spaces/GLA/pages/44695576)
+- [Confluence — Implementation Plan](https://davek.atlassian.net/wiki/spaces/GLA/pages/44859393)
 - [Jira — CCW Project Board](https://davek.atlassian.net/jira/software/projects/CCW)
 
 ### Jira Epic Stories
