@@ -47,6 +47,10 @@ func main() {
 	r := chi.NewRouter()
 
 	weatherService := services.NewWeatherService()
+	var photoService *services.PhotoService
+	if db != nil {
+		photoService = services.NewPhotoService(db, "data/photos")
+	}
 
 	r.Get("/health", handlers.HealthHandler(db))
 
@@ -55,8 +59,16 @@ func main() {
 		r.Get("/version", handlers.VersionHandler(Version))
 		r.Get("/panels", handlers.PanelsHandler(db))
 		r.Get("/panel/weather", handlers.WeatherPanelHandler(weatherService))
-		r.Get("/panel/photo", handlers.PhotoPanelHandler())
+		r.Get("/panel/photo", handlers.PhotoPanelHandler(photoService))
 		r.Get("/panel/sonos", handlers.SonosPanelHandler())
+	})
+
+	r.Route("/admin", func(r chi.Router) {
+		r.Use(middleware.APIKey)
+		r.Get("/photos", handlers.AdminPhotosListHandler(photoService))
+		r.Post("/photos", handlers.AdminPhotosUploadHandler(photoService))
+		r.Delete("/photos/{id}", handlers.AdminPhotosDeleteHandler(photoService))
+		r.Put("/photos/{id}/toggle", handlers.AdminPhotosToggleHandler(photoService))
 	})
 
 	addr := fmt.Sprintf(":%s", port)
