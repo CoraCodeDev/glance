@@ -95,6 +95,13 @@ func (s *SonosService) Poll() (*SonosTrack, error) {
 }
 
 func (s *SonosService) GetArt(artID string) ([]byte, error) {
+	if _, err := uuid.Parse(artID); err != nil {
+		return nil, fmt.Errorf("invalid art ID")
+	}
+	if filepath.Base(artID) != artID {
+		return nil, fmt.Errorf("invalid art ID")
+	}
+
 	data, err := os.ReadFile(filepath.Join(s.artDir, artID+".jpg"))
 	if err != nil {
 		return nil, err
@@ -136,15 +143,15 @@ func (s *SonosService) downloadAndConvertArt(uri string) (string, error) {
 		return "", err
 	}
 
-	filepath := filepath.Join(s.artDir, id+".jpg")
-	out, err := os.Create(filepath)
+	artPath := filepath.Join(s.artDir, id+".jpg")
+	out, err := os.Create(artPath)
 	if err != nil {
 		return "", err
 	}
 	defer out.Close()
 
 	if err := jpeg.Encode(out, img, &jpeg.Options{Quality: 85}); err != nil {
-		os.Remove(filepath)
+		os.Remove(artPath)
 		return "", err
 	}
 
