@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jmoiron/sqlx"
 
 	"github.com/CoraCodeDev/glance/services"
@@ -109,12 +110,45 @@ func PhotoPanelHandler(photoService *services.PhotoService) http.HandlerFunc {
 	}
 }
 
-func SonosPanelHandler() http.HandlerFunc {
+func SonosPanelHandler(sonosService *services.SonosService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+
+		track, err := sonosService.Poll()
+		if err != nil || track == nil {
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(SonosResponse{
+				Playing: false,
+			})
+			return
+		}
+
 		w.WriteHeader(http.StatusOK)
 		json.NewEncoder(w).Encode(SonosResponse{
-			Playing: false,
+			Playing:         track.Playing,
+			Title:           track.Title,
+			Artist:          track.Artist,
+			Album:           track.Album,
+			Progress:        track.ProgressSeconds,
+			Duration:        track.DurationSeconds,
+			AlbumArtChanged: track.AlbumArtChanged,
+			AlbumArtURL:     track.AlbumArtURL,
 		})
+	}
+}
+
+func SonosArtHandler(sonosService *services.SonosService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		artID := chi.URLParam(r, "id")
+		data, err := sonosService.GetArt(artID)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.WriteHeader(http.StatusOK)
+		w.Write(data)
 	}
 }

@@ -100,7 +100,8 @@ func TestPhotoPanelHandler(t *testing.T) {
 }
 
 func TestSonosPanelHandler(t *testing.T) {
-	handler := SonosPanelHandler()
+	ss := services.NewSonosService()
+	handler := SonosPanelHandler(ss)
 
 	req := httptest.NewRequest("GET", "/api/panel/sonos", nil)
 	rec := httptest.NewRecorder()
