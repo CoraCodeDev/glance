@@ -1,0 +1,32 @@
+version: "3.8"
+services:
+  api:
+    build: ./backend
+    ports: ["8080:8080"]
+    volumes:
+      - ./backend/data/photos:/app/data/photos
+    environment:
+      - DATABASE_URL=postgres://glance:password@db:5432/glance?sslmode=disable
+      - GLANCE_API_KEY=${GLANCE_API_KEY}
+      - SERVER_VERSION=${SERVER_VERSION:-dev}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=glance
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=glance
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glance"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
