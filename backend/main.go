@@ -13,6 +13,7 @@ import (
 	glancedb "github.com/CoraCodeDev/glance/db"
 	"github.com/CoraCodeDev/glance/handlers"
 	"github.com/CoraCodeDev/glance/middleware"
+	"github.com/CoraCodeDev/glance/services"
 )
 
 var Version = "dev"
@@ -45,13 +46,15 @@ func main() {
 
 	r := chi.NewRouter()
 
+	weatherService := services.NewWeatherService()
+
 	r.Get("/health", handlers.HealthHandler(db))
 
 	r.Route("/api", func(r chi.Router) {
 		r.Use(middleware.APIKey)
 		r.Get("/version", handlers.VersionHandler(Version))
 		r.Get("/panels", handlers.PanelsHandler(db))
-		r.Get("/panel/weather", handlers.WeatherPanelHandler())
+		r.Get("/panel/weather", handlers.WeatherPanelHandler(weatherService))
 		r.Get("/panel/photo", handlers.PhotoPanelHandler())
 		r.Get("/panel/sonos", handlers.SonosPanelHandler())
 	})

@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/CoraCodeDev/glance/services"
 )
 
 type PanelConfig struct {
@@ -14,11 +16,12 @@ type PanelConfig struct {
 }
 
 type WeatherResponse struct {
-	Temp        float64 `json:"temp"`
-	Condition   string  `json:"condition"`
-	IconCode    string  `json:"icon_code"`
-	High        float64 `json:"high"`
-	Low         float64 `json:"low"`
+	Temp      float64 `json:"temp"`
+	Condition string  `json:"condition"`
+	IconCode  string  `json:"icon_code"`
+	High      float64 `json:"high"`
+	Low       float64 `json:"low"`
+	Location  string  `json:"location"`
 }
 
 type SonosResponse struct {
@@ -59,16 +62,28 @@ func PanelsHandler(db *sqlx.DB) http.HandlerFunc {
 	}
 }
 
-func WeatherPanelHandler() http.HandlerFunc {
+func WeatherPanelHandler(weatherService *services.WeatherService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+
+		data, err := weatherService.GetWeather()
+		if err != nil {
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(WeatherResponse{
+				Condition: "unavailable",
+				IconCode:  "cloud",
+			})
+			return
+		}
+
 		w.WriteHeader(http.StatusOK)
 		json.NewEncoder(w).Encode(WeatherResponse{
-			Temp:      0,
-			Condition: "unavailable",
-			IconCode:  "cloud",
-			High:      0,
-			Low:       0,
+			Temp:      data.TempCelsius,
+			Condition: data.ConditionText,
+			IconCode:  data.IconCode,
+			High:      data.HighCelsius,
+			Low:       data.LowCelsius,
+			Location:  data.LocationName,
 		})
 	}
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
+
+	"github.com/CoraCodeDev/glance/services"
 )
 
 func TestPanelsHandler_NilDB(t *testing.T) {
@@ -64,7 +66,8 @@ func TestPanelsHandler_ReturnsJSON(t *testing.T) {
 }
 
 func TestWeatherPanelHandler(t *testing.T) {
-	handler := WeatherPanelHandler()
+	ws := services.NewWeatherService()
+	handler := WeatherPanelHandler(ws)
 
 	req := httptest.NewRequest("GET", "/api/panel/weather", nil)
 	rec := httptest.NewRecorder()
