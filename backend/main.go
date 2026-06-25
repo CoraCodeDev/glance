@@ -50,6 +50,10 @@ func main() {
 	r.Route("/api", func(r chi.Router) {
 		r.Use(middleware.APIKey)
 		r.Get("/version", handlers.VersionHandler(Version))
+		r.Get("/panels", handlers.PanelsHandler(db))
+		r.Get("/panel/weather", handlers.WeatherPanelHandler())
+		r.Get("/panel/photo", handlers.PhotoPanelHandler())
+		r.Get("/panel/sonos", handlers.SonosPanelHandler())
 	})
 
 	addr := fmt.Sprintf(":%s", port)
