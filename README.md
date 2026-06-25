@@ -82,3 +82,33 @@ mpremote reset
 
 ---
 See `plans/` for the full implementation plan.
+
+## Links
+
+- [Confluence — Glance Project Overview](https://davek.atlassian.net/wiki/spaces/CCW/pages/44695553)
+- [Confluence — Implementation Plan](https://davek.atlassian.net/wiki/spaces/CCW/pages/44662786)
+- [Jira — CCW Project Board](https://davek.atlassian.net/jira/software/projects/CCW)
+
+### Jira Epic Stories
+
+| Issue | Summary |
+|-------|---------|
+| [CCW-14](https://davek.atlassian.net/browse/CCW-14) | Glance Backend — Go API Server |
+| [CCW-15](https://davek.atlassian.net/browse/CCW-15) | Glance ESP32 — MicroPython Firmware |
+| [CCW-16](https://davek.atlassian.net/browse/CCW-16) | Glance Sonos — UPnP Integration |
+| [CCW-17](https://davek.atlassian.net/browse/CCW-17) | Glance Weather — Open-Meteo Integration |
+| [CCW-18](https://davek.atlassian.net/browse/CCW-18) | Glance Photos — Upload Management & Service |
+| [CCW-19](https://davek.atlassian.net/browse/CCW-19) | Glance Integration Testing |
+
+### Backend Subtask Stories
+
+| Issue | Summary |
+|-------|---------|
+| [CCW-20](https://davek.atlassian.net/browse/CCW-20) | Database schema — photos & panel_config tables |
+| [CCW-21](https://davek.atlassian.net/browse/CCW-21) | Go backend core — router, auth, health, version |
+| [CCW-22](https://davek.atlassian.net/browse/CCW-22) | Panel API endpoints — weather, photo, sonos, panels list |
+| [CCW-23](https://davek.atlassian.net/browse/CCW-23) | Weather service — Open-Meteo client with caching |
+| [CCW-24](https://davek.atlassian.net/browse/CCW-24) | Photo service — upload, convert, store, serve |
+| [CCW-25](https://davek.atlassian.net/browse/CCW-25) | Admin web UI — photo management & panel config |
+| [CCW-26](https://davek.atlassian.net/browse/CCW-26) | Dockerize — Dockerfile & docker-compose |
+| [CCW-27](https://davek.atlassian.net/browse/CCW-27) | CI/CD pipeline — tests, lint, build, version tags |
