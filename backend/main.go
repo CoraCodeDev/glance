@@ -51,6 +51,7 @@ func main() {
 	if db != nil {
 		photoService = services.NewPhotoService(db, "data/photos")
 	}
+	sonosService := services.NewSonosService()
 
 	r.Get("/health", handlers.HealthHandler(db))
 
@@ -60,7 +61,8 @@ func main() {
 		r.Get("/panels", handlers.PanelsHandler(db))
 		r.Get("/panel/weather", handlers.WeatherPanelHandler(weatherService))
 		r.Get("/panel/photo", handlers.PhotoPanelHandler(photoService))
-		r.Get("/panel/sonos", handlers.SonosPanelHandler())
+		r.Get("/panel/sonos", handlers.SonosPanelHandler(sonosService))
+		r.Get("/sonos/art/{id}", handlers.SonosArtHandler(sonosService))
 	})
 
 	r.Route("/admin", func(r chi.Router) {

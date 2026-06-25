@@ -1,8 +1,9 @@
 module github.com/CoraCodeDev/glance
 
-go 1.23
+go 1.25.6
 
 require (
+	github.com/HandyGold75/Gonos v0.1.3
 	github.com/go-chi/chi/v5 v5.2.1
 	github.com/golang-migrate/migrate/v4 v4.18.2
 	github.com/google/uuid v1.6.0
