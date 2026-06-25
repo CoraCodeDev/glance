@@ -10,6 +10,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
 
+	glancedb "github.com/CoraCodeDev/glance/db"
 	"github.com/CoraCodeDev/glance/handlers"
 	"github.com/CoraCodeDev/glance/middleware"
 )
@@ -24,11 +25,22 @@ func main() {
 
 	databaseURL := os.Getenv("DATABASE_URL")
 
-	db, err := sqlx.Connect("postgres", databaseURL)
-	if err != nil {
-		log.Printf("WARNING: database not available: %v", err)
-	} else {
-		defer db.Close()
+	var db *sqlx.DB
+
+	if databaseURL != "" {
+		var err error
+		db, err = sqlx.Connect("postgres", databaseURL)
+		if err != nil {
+			log.Printf("WARNING: database connection failed: %v", err)
+			db = nil
+		} else {
+			defer db.Close()
+
+			dbName := glancedb.ParseDBName(databaseURL)
+			if err := glancedb.RunMigrations(db.DB, dbName); err != nil {
+				log.Fatalf("database migration failed: %v", err)
+			}
+		}
 	}
 
 	r := chi.NewRouter()
