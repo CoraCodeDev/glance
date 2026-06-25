@@ -27,7 +27,7 @@ This is an ESP32-based home dashboard that displays a rotating carousel of infor
 
 ### Branch & Commit Rules
 
-1. **Branch per story**: Each Jira story is implemented on a new branch. Branch naming: `feature/GLA-XX-short-slug` (e.g. `feature/GLA-15-go-backend-core`).
+1. **Branch per story**: Each Jira story is implemented on a new branch. Branch naming: `feature/GLA-XX-short-slug` (e.g. `feature/GLA-26-go-backend-core`).
 2. **No direct commits to main**: All work happens on feature branches. Never commit directly to `main`.
 3. **PR-only merges**: All code reaching `main` must go through a pull request. No force-push to main, no bypassing PR checks.
 4. **Branch from main**: Create feature branches from the latest `main`. Rebase onto `main` before opening PR if behind.
