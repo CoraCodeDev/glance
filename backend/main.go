@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jmoiron/sqlx"
@@ -37,7 +36,7 @@ func main() {
 		} else {
 			defer db.Close()
 
-			dbName := parseDBName(databaseURL)
+			dbName := glancedb.ParseDBName(databaseURL)
 			if err := glancedb.RunMigrations(db.DB, dbName); err != nil {
 				log.Fatalf("database migration failed: %v", err)
 			}
@@ -56,16 +55,4 @@ func main() {
 	addr := fmt.Sprintf(":%s", port)
 	log.Printf("Glance backend starting on %s", addr)
 	log.Fatal(http.ListenAndServe(addr, r))
-}
-
-func parseDBName(url string) string {
-	parts := strings.Split(url, "/")
-	if len(parts) < 2 {
-		return "glance"
-	}
-	last := parts[len(parts)-1]
-	if idx := strings.Index(last, "?"); idx >= 0 {
-		last = last[:idx]
-	}
-	return last
 }

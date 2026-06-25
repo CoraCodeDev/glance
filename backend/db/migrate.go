@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
@@ -38,4 +39,29 @@ func RunMigrations(db *sql.DB, databaseName string) error {
 
 	log.Println("database migrations applied successfully")
 	return nil
+}
+
+func ParseDBName(url string) string {
+	if url == "" {
+		return "glance"
+	}
+
+	afterProtocol := url
+	if protoIdx := strings.Index(url, "://"); protoIdx >= 0 {
+		afterProtocol = url[protoIdx+3:]
+	}
+	afterProtocol = strings.TrimRight(afterProtocol, "/")
+
+	slashIdx := strings.LastIndex(afterProtocol, "/")
+	if slashIdx >= 0 {
+		path := afterProtocol[slashIdx+1:]
+		if qIdx := strings.Index(path, "?"); qIdx >= 0 {
+			path = path[:qIdx]
+		}
+		if path != "" {
+			return path
+		}
+	}
+
+	return "glance"
 }
