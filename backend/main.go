@@ -39,7 +39,7 @@ func main() {
 
 			dbName := parseDBName(databaseURL)
 			if err := glancedb.RunMigrations(db.DB, dbName); err != nil {
-				log.Printf("WARNING: database migration failed: %v", err)
+				log.Fatalf("database migration failed: %v", err)
 			}
 		}
 	}
