@@ -88,10 +88,24 @@ func WeatherPanelHandler(weatherService *services.WeatherService) http.HandlerFu
 	}
 }
 
-func PhotoPanelHandler() http.HandlerFunc {
+func PhotoPanelHandler(photoService *services.PhotoService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNoContent)
+		if photoService == nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		_, data, err := photoService.GetRandom(true)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.WriteHeader(http.StatusOK)
+		w.Write(data)
 	}
 }
 

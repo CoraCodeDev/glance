@@ -88,7 +88,7 @@ func TestWeatherPanelHandler(t *testing.T) {
 }
 
 func TestPhotoPanelHandler(t *testing.T) {
-	handler := PhotoPanelHandler()
+	handler := PhotoPanelHandler(nil)
 
 	req := httptest.NewRequest("GET", "/api/panel/photo", nil)
 	rec := httptest.NewRecorder()
