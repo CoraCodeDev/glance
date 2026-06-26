@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -32,6 +33,8 @@ type WeatherService struct {
 }
 
 func NewWeatherService() *WeatherService {
+	loadConfigFile()
+
 	lat, _ := strconv.ParseFloat(os.Getenv("WEATHER_LATITUDE"), 64)
 	if lat == 0 {
 		lat = 53.4830
@@ -60,6 +63,27 @@ func NewWeatherService() *WeatherService {
 		longitude: lon,
 		location:  location,
 		ttl:       ttl,
+	}
+}
+
+func loadConfigFile() {
+	data, err := os.ReadFile("data/weather.env")
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) == 2 {
+			key := strings.TrimSpace(parts[0])
+			val := strings.TrimSpace(parts[1])
+			if os.Getenv(key) == "" {
+				os.Setenv(key, val)
+			}
+		}
 	}
 }
 

@@ -2,9 +2,11 @@ package handlers
 
 import (
 	"bytes"
+	"fmt"
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 
@@ -16,16 +18,17 @@ import (
 )
 
 type pageData struct {
-	Title   string
-	Version string
-	Content template.HTML
-	Photos  []services.Photo
-	Panels  []FullPanelConfig
-	Location string
-	Latitude float64
-	Longitude float64
-	Error   string
-	Message string
+	Title      string
+	APIKey     string
+	Version    string
+	Content    template.HTML
+	Photos     []services.Photo
+	Panels     []FullPanelConfig
+	Location   string
+	Latitude   float64
+	Longitude  float64
+	Error      string
+	Message    string
 	PhotoCount int
 	PanelCount int
 }
@@ -57,6 +60,7 @@ func AdminDashboardHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
 			Title:   "Dashboard",
+			APIKey:  r.Header.Get("X-API-Key"),
 			Version: version,
 		}
 
@@ -73,6 +77,7 @@ func AdminPhotosPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
 			Title:   "Photos",
+			APIKey:  r.Header.Get("X-API-Key"),
 			Version: version,
 		}
 
@@ -100,6 +105,7 @@ func AdminPanelsPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
 			Title:   "Panels",
+			APIKey:  r.Header.Get("X-API-Key"),
 			Version: version,
 		}
 
@@ -121,21 +127,11 @@ func AdminPanelsPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 
 func AdminWeatherPageHandler(version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		lat, _ := strconv.ParseFloat(os.Getenv("WEATHER_LATITUDE"), 64)
-		if lat == 0 {
-			lat = 53.4830
-		}
-		lon, _ := strconv.ParseFloat(os.Getenv("WEATHER_LONGITUDE"), 64)
-		if lon == 0 {
-			lon = -2.2931
-		}
-		location := os.Getenv("WEATHER_LOCATION")
-		if location == "" {
-			location = "Salford"
-		}
+		lat, lon, location := loadWeatherConfig()
 
 		data := &pageData{
 			Title:    "Weather Settings",
+			APIKey:   r.Header.Get("X-API-Key"),
 			Version:  version,
 			Location: location,
 			Latitude: lat,
@@ -174,7 +170,7 @@ func AdminPhotosUploadWebHandler(photoService *services.PhotoService) http.Handl
 
 		_, err = photoService.ProcessAndSave(raw, header.Filename)
 		if err != nil {
-			http.Redirect(w, r, "/admin/photos?error="+err.Error(), http.StatusSeeOther)
+			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
 
@@ -186,7 +182,7 @@ func AdminPhotosToggleWebHandler(photoService *services.PhotoService) http.Handl
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
 		if _, err := photoService.Toggle(id); err != nil {
-			http.Redirect(w, r, "/admin/photos?error="+err.Error(), http.StatusSeeOther)
+			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
 		http.Redirect(w, r, "/admin/photos?message=Toggled+successfully", http.StatusSeeOther)
@@ -197,7 +193,7 @@ func AdminPhotosDeleteWebHandler(photoService *services.PhotoService) http.Handl
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
 		if err := photoService.Delete(id); err != nil {
-			http.Redirect(w, r, "/admin/photos?error="+err.Error(), http.StatusSeeOther)
+			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
 		http.Redirect(w, r, "/admin/photos?message=Photo+deleted", http.StatusSeeOther)
@@ -250,6 +246,38 @@ func AdminWeatherUpdateHandler() http.HandlerFunc {
 			os.Setenv("WEATHER_LONGITUDE", lon)
 		}
 
-		http.Redirect(w, r, "/admin/weather?message=Weather+settings+updated+(restart+required)", http.StatusSeeOther)
+		saveWeatherConfig()
+
+		http.Redirect(w, r, "/admin/weather?message=Weather+settings+updated", http.StatusSeeOther)
 	}
+}
+
+func loadWeatherConfig() (lat, lon float64, location string) {
+	lat = 53.4830
+	lon = -2.2931
+	location = "Salford"
+
+	if envVal := os.Getenv("WEATHER_LATITUDE"); envVal != "" {
+		if v, err := strconv.ParseFloat(envVal, 64); err == nil && v != 0 {
+			lat = v
+		}
+	}
+	if envVal := os.Getenv("WEATHER_LONGITUDE"); envVal != "" {
+		if v, err := strconv.ParseFloat(envVal, 64); err == nil && v != 0 {
+			lon = v
+		}
+	}
+	if envVal := os.Getenv("WEATHER_LOCATION"); envVal != "" {
+		location = envVal
+	}
+	return
+}
+
+func saveWeatherConfig() {
+	data := fmt.Sprintf("WEATHER_LATITUDE=%s\nWEATHER_LONGITUDE=%s\nWEATHER_LOCATION=%s\n",
+		os.Getenv("WEATHER_LATITUDE"),
+		os.Getenv("WEATHER_LONGITUDE"),
+		os.Getenv("WEATHER_LOCATION"),
+	)
+	os.WriteFile("data/weather.env", []byte(data), 0644)
 }

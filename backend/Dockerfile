@@ -18,6 +18,7 @@ WORKDIR /app
 
 COPY --from=builder /build/glance .
 COPY --from=builder /build/static ./static
+RUN mkdir -p data
 
 EXPOSE 8080
 

@@ -78,7 +78,10 @@ func main() {
 
 		r.Post("/panels/update", handlers.AdminPanelsUpdateHandler(db))
 		r.Post("/weather/update", handlers.AdminWeatherUpdateHandler())
+	})
 
+	r.Route("/admin/api", func(r chi.Router) {
+		r.Use(middleware.APIKey)
 		r.Get("/photos", handlers.AdminPhotosListHandler(photoService))
 		r.Post("/photos", handlers.AdminPhotosUploadHandler(photoService))
 		r.Delete("/photos/{id}", handlers.AdminPhotosDeleteHandler(photoService))

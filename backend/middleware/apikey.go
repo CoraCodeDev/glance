@@ -17,6 +17,14 @@ func APIKey(next http.Handler) http.Handler {
 
 		providedKey := r.Header.Get("X-API-Key")
 		if providedKey == "" {
+			providedKey = r.URL.Query().Get("api_key")
+		}
+		if providedKey == "" && r.Method == "POST" {
+			r.ParseForm()
+			providedKey = r.FormValue("api_key")
+		}
+
+		if providedKey == "" {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			w.Write([]byte(`{"error":"missing X-API-Key header"}`))

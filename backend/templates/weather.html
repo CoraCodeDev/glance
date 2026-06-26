@@ -18,6 +18,7 @@
 </div>
 
 <form action="/admin/weather/update" method="POST" class="config-form">
+    <input type="hidden" name="api_key" value="{{.APIKey}}">
     <div class="form-group">
         <label for="location">Location Name</label>
         <input type="text" id="location" name="location" value="{{.Location}}" required>
