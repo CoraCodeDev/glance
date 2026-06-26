@@ -66,11 +66,12 @@ func main() {
 	})
 
 	r.Route("/admin", func(r chi.Router) {
-		r.Use(middleware.APIKey)
+		r.Use(middleware.WebSession)
 		r.Get("/", handlers.AdminDashboardHandler(db, Version))
 		r.Get("/photos", handlers.AdminPhotosPageHandler(db, Version))
 		r.Get("/panels", handlers.AdminPanelsPageHandler(db, Version))
 		r.Get("/weather", handlers.AdminWeatherPageHandler(Version))
+		r.Get("/photo/{id}", handlers.AdminPhotoPreviewHandler(photoService))
 
 		r.Post("/photos/upload", handlers.AdminPhotosUploadWebHandler(photoService))
 		r.Post("/photos/{id}/toggle", handlers.AdminPhotosToggleWebHandler(photoService))
