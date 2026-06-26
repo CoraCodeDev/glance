@@ -67,6 +67,7 @@ func main() {
 
 	r.Route("/admin", func(r chi.Router) {
 		r.Use(middleware.WebSession)
+		r.Use(middleware.CSRF)
 		r.Get("/", handlers.AdminDashboardHandler(db, Version))
 		r.Get("/photos", handlers.AdminPhotosPageHandler(db, Version))
 		r.Get("/panels", handlers.AdminPanelsPageHandler(db, Version))

@@ -109,3 +109,41 @@ func WebSession(next http.Handler) http.Handler {
 </body></html>`))
 	})
 }
+
+func CSRF(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" || r.Method == "HEAD" {
+			csrfCookie, _ := r.Cookie("glance_csrf")
+			if csrfCookie == nil {
+				token := make([]byte, 32)
+				rand.Read(token)
+				csrfToken := hex.EncodeToString(token)
+				http.SetCookie(w, &http.Cookie{
+					Name:     "glance_csrf",
+					Value:    csrfToken,
+					Path:     "/admin",
+					Expires:  time.Now().Add(12 * time.Hour),
+					HttpOnly: false,
+					SameSite: http.SameSiteLaxMode,
+				})
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		csrfCookie, err := r.Cookie("glance_csrf")
+		if err != nil {
+			http.Error(w, "CSRF token missing", http.StatusForbidden)
+			return
+		}
+
+		r.ParseForm()
+		formToken := r.FormValue("_csrf")
+		if formToken == "" || formToken != csrfCookie.Value {
+			http.Error(w, "CSRF token mismatch", http.StatusForbidden)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}

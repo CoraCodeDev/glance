@@ -20,6 +20,7 @@ import (
 
 type pageData struct {
 	Title      string
+	CSRFToken  string
 	Version    string
 	Content    template.HTML
 	Photos     []services.Photo
@@ -42,6 +43,13 @@ type FullPanelConfig struct {
 	ExtendOnActive  bool   `db:"extend_on_active"`
 }
 
+func csrfToken(r *http.Request) string {
+	if c, err := r.Cookie("glance_csrf"); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
 func renderWithContent(w http.ResponseWriter, contentName string, data *pageData) {
 	var buf bytes.Buffer
 	if err := tmpl.All.ExecuteTemplate(&buf, contentName, data); err != nil {
@@ -60,6 +68,7 @@ func AdminDashboardHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
 			Title:   "Dashboard",
+			CSRFToken: csrfToken(r),
 			Version: version,
 		}
 
@@ -80,6 +89,7 @@ func AdminPhotosPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
 			Title:   "Photos",
+			CSRFToken: csrfToken(r),
 			Version: version,
 		}
 
@@ -109,6 +119,7 @@ func AdminPanelsPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
 			Title:   "Panels",
+			CSRFToken: csrfToken(r),
 			Version: version,
 		}
 
@@ -136,6 +147,7 @@ func AdminWeatherPageHandler(version string) http.HandlerFunc {
 
 		data := &pageData{
 			Title:    "Weather Settings",
+			CSRFToken: csrfToken(r),
 			Version:  version,
 			Location: location,
 			Latitude: lat,
