@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -79,7 +80,12 @@ func WebSession(next http.Handler) http.Handler {
 
 		providedKey := r.Header.Get("X-API-Key")
 		if providedKey == "" && r.Method == "POST" {
+		contentType := r.Header.Get("Content-Type")
+		if strings.Contains(contentType, "multipart/form-data") {
+			r.ParseMultipartForm(10 << 20)
+		} else {
 			r.ParseForm()
+		}
 			providedKey = r.FormValue("api_key")
 		}
 
@@ -173,7 +179,11 @@ func CSRF(next http.Handler) http.Handler {
 			return
 		}
 
-		r.ParseForm()
+		if strings.Contains(r.Header.Get("Content-Type"), "multipart/form-data") {
+			r.ParseMultipartForm(10 << 20)
+		} else {
+			r.ParseForm()
+		}
 		formToken := r.FormValue("_csrf")
 		if formToken == "" || formToken != csrfCookie.Value {
 			http.Error(w, "CSRF token mismatch", http.StatusForbidden)

@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"html/template"
 	"io"
@@ -10,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jmoiron/sqlx"
@@ -311,6 +314,18 @@ func saveWeatherConfig() {
 
 func AdminLoginHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie("glance_csrf"); err != nil {
+			token := make([]byte, 32)
+			rand.Read(token)
+			http.SetCookie(w, &http.Cookie{
+				Name:     "glance_csrf",
+				Value:    hex.EncodeToString(token),
+				Path:     "/admin",
+				Expires:  time.Now().Add(12 * time.Hour),
+				HttpOnly: false,
+				SameSite: http.SameSiteLaxMode,
+			})
+		}
 		http.Redirect(w, r, "/admin/", http.StatusSeeOther)
 	}
 }
