@@ -1,19 +1,26 @@
-# Weather panel renderer — geometric weather icons
-# Draws sun, cloud, rain, snow, partly-cloudy, thunderstorm using st7789 primitives
+# Weather panel renderer — JPG icon with drawn fallback
 
 import st7789
 from panels import Panel, TEXT_X
+from fonts import vga1_8x16, vga2_16x32
 
 
 class WeatherPanel(Panel):
-    AC_YELLOW = st7789.color565(255, 200, 0)
-    AC_GREY = st7789.color565(180, 180, 180)
-    AC_DARK = st7789.color565(100, 100, 100)
-    AC_BLUE = st7789.color565(50, 150, 255)
-    AC_WHITE = st7789.WHITE
+    YELLOW = st7789.color565(255, 200, 0)
+    ORANGE = st7789.color565(255, 150, 0)
+    GREY = st7789.color565(180, 180, 180)
+    DARK_GREY = st7789.color565(130, 130, 130)
+    BLUE = st7789.color565(50, 150, 255)
+    WHITE = st7789.color565(255, 255, 255)
 
-    ICON_CENTER_X = 200
-    ICON_CENTER_Y = 80
+    GREY_TEXT = st7789.color565(160, 160, 160)
+
+    ICON_X = 160
+    ICON_Y = 20
+
+    def __init__(self, tft):
+        super().__init__(tft)
+        self._cached = None
 
     def render(self):
         self.tft.fill(st7789.BLACK)
@@ -22,160 +29,154 @@ class WeatherPanel(Panel):
             from api import get_weather
             w = get_weather()
             if w:
-                temp = str(round(w.get("temp", 0), 1))
-                icon = w.get("icon_code", "cloud")
-                cond = w.get("condition", "")
-                loc = w.get("location", "")
-                high = w.get("high", 0)
-                low = w.get("low", 0)
+                self._cached = {
+                    'temp': round(w.get('temp', 0), 1),
+                    'icon': w.get('icon_code', 'cloud'),
+                    'cond': w.get('condition', ''),
+                    'loc': w.get('location', ''),
+                    'high': w.get('high', 0),
+                    'low': w.get('low', 0),
+                    'forecast': w.get('forecast', []),
+                }
 
-                self.tft.text(
-                    st7789.fonts.vga2_16x32, temp + "\xb0C",
-                    TEXT_X, 40, st7789.WHITE, st7789.BLACK,
-                )
-
-                if high and low:
-                    self.tft.text(
-                        st7789.fonts.vga1_8x16,
-                        "H:{:.0f}\xb0  L:{:.0f}\xb0".format(high, low),
-                        TEXT_X, 80, self.AC_GREY, st7789.BLACK,
-                    )
-
-                self.tft.text(
-                    st7789.fonts.vga1_8x16, cond,
-                    TEXT_X, 110, st7789.WHITE, st7789.BLACK,
-                )
-
-                if loc:
-                    self.tft.text(
-                        st7789.fonts.vga1_8x16, loc,
-                        TEXT_X, 150, st7789.color565(140, 140, 140), st7789.BLACK,
-                    )
-
-                self._draw_icon(icon)
-            else:
-                self.tft.text(
-                    st7789.fonts.vga1_8x16, "No weather data",
-                    TEXT_X, 100, self.AC_GREY, st7789.BLACK,
-                )
-
+            self._draw()
         except Exception:
+            if self._cached:
+                self._draw()
+
+    def _draw(self):
+        if not self._cached:
+            self.tft.text(vga1_8x16, "No weather data", TEXT_X, 100, self.GREY_TEXT, st7789.BLACK)
+            return
+
+        c = self._cached
+
+        self.tft.text(vga2_16x32, "{:.0f}C".format(c['temp']), TEXT_X, 15, st7789.WHITE, st7789.BLACK)
+
+        self.tft.text(vga1_8x16, c['cond'], TEXT_X, 60, self.GREY_TEXT, st7789.BLACK)
+
+        self.tft.text(vga1_8x16, c['loc'], TEXT_X, 85, st7789.color565(108, 92, 231), st7789.BLACK)
+
+        if c['high'] and c['low']:
             self.tft.text(
-                st7789.fonts.vga1_8x16, "Weather unavailable",
-                TEXT_X, 100, st7789.color565(225, 112, 85), st7789.BLACK,
+                vga1_8x16,
+                "H:{:.0f}  L:{:.0f}".format(c['high'], c['low']),
+                TEXT_X, 115, st7789.WHITE, st7789.BLACK,
             )
 
+        if not self._try_jpg_icon(c['icon']):
+            self._draw_icon(c['icon'])
+
+        self._draw_forecast(c['forecast'])
+
+    def _try_jpg_icon(self, icon_code):
+        try:
+            filename = "/icons/{}.jpg".format(icon_code)
+            with open(filename, "rb") as f:
+                data = f.read()
+            self.tft.jpg(data, self.ICON_X, self.ICON_Y, st7789.SLOW)
+            return True
+        except Exception:
+            return False
+
     def _draw_icon(self, icon_code):
+        x, y = self.ICON_X, self.ICON_Y
         if icon_code == "sun":
-            self._draw_sun()
-        elif icon_code == "cloud":
-            self._draw_cloud()
-        elif icon_code == "rain":
-            self._draw_rain()
-        elif icon_code == "snow":
-            self._draw_snow()
+            self.tft.fill_circle(x + 20, y + 20, 18, self.YELLOW)
+            self.tft.fill_circle(x + 20, y + 20, 14, self.ORANGE)
+            self.tft.fill_circle(x + 20, y + 20, 12, self.YELLOW)
         elif icon_code == "partly-cloudy":
-            self._draw_partly_cloudy()
+            self.tft.fill_circle(x + 10, y + 10, 10, self.YELLOW)
+            self.tft.fill_circle(x + 10, y + 10, 7, self.ORANGE)
+            self.tft.fill_circle(x + 8, y + 22, 10, self.GREY)
+            self.tft.fill_circle(x + 24, y + 20, 12, self.GREY)
+            self.tft.fill_rect(x + 2, y + 20, 40, 16, self.GREY)
+        elif icon_code == "rain":
+            self._draw_cloud_at(x, y)
+            for dx in [8, 20, 32]:
+                for dy in [50, 60]:
+                    self.tft.vline(x + dx, y + dy, 10, self.BLUE)
+        elif icon_code == "snow":
+            self._draw_cloud_at(x, y)
+            for dy in [50, 62]:
+                for dx in [8, 20, 32]:
+                    self.tft.hline(x + dx - 2, y + dy, 5, self.WHITE)
         elif icon_code == "thunderstorm":
-            self._draw_thunderstorm()
+            self._draw_cloud_at(x, y)
+            self.tft.line(x + 20, y + 48, x + 30, y + 58, self.YELLOW)
+            self.tft.line(x + 30, y + 58, x + 18, y + 58, self.YELLOW)
+            self.tft.line(x + 18, y + 58, x + 26, y + 68, self.YELLOW)
         else:
-            self._draw_cloud()
+            self._draw_cloud_at(x, y)
 
-    def _draw_sun(self):
-        cx, cy = self.ICON_CENTER_X, self.ICON_CENTER_Y
-        yel, blk = self.AC_YELLOW, st7789.BLACK
+    def _draw_cloud_at(self, x, y):
+        self.tft.fill_circle(x + 10, y + 25, 12, self.GREY)
+        self.tft.fill_circle(x + 28, y + 22, 15, self.GREY)
+        self.tft.fill_circle(x + 40, y + 28, 10, self.DARK_GREY)
+        self.tft.fill_rect(x, y + 22, 48, 20, self.GREY)
 
-        self.tft.fill_circle(cx, cy, 18, yel)
-        self.tft.fill_circle(cx, cy, 14, blk)
-        self.tft.fill_circle(cx, cy, 12, yel)
+    def _draw_forecast(self, forecast):
+        if not forecast or len(forecast) < 2:
+            return
 
-        for angle in range(0, 360, 45):
-            ex = cx + int(28 * (self._icos(angle)) // 1000)
-            ey = cy + int(28 * (self._isin(angle)) // 1000)
-            sx = cx + int(18 * (self._icos(angle)) // 1000)
-            sy = cy + int(18 * (self._isin(angle)) // 1000)
-            self.tft.line(sx, sy, ex, ey, yel)
+        from fonts import vga1_8x8, vga1_8x16
 
-    def _draw_cloud(self):
-        cx, cy = self.ICON_CENTER_X, self.ICON_CENTER_Y
-        grey = self.AC_GREY
+        y_top = 155
+        self.tft.fill_rect(0, 313, 240, 7, st7789.BLACK)
+        self.tft.fill_rect(0, 155, 240, 2, st7789.color565(50, 50, 50))
 
-        self.tft.fill_circle(cx - 12, cy + 5, 10, grey)
-        self.tft.fill_circle(cx + 8, cy + 5, 12, grey)
-        self.tft.fill_circle(cx - 2, cy - 5, 10, grey)
-        self.tft.fill_circle(cx + 10, cy - 2, 8, grey)
-        self.tft.fill_rect(cx - 12, cy, 24, 16, grey)
+        blocks = [
+            {'x': 8,  'day': forecast[1] if len(forecast) > 1 else None},
+            {'x': 128, 'day': forecast[2] if len(forecast) > 2 else None},
+        ]
 
-    def _draw_rain(self):
-        cx, cy = self.ICON_CENTER_X, self.ICON_CENTER_Y
-        grey = self.AC_GREY
-        blue = self.AC_BLUE
+        muted = st7789.color565(130, 130, 130)
+        grey = st7789.color565(160, 160, 160)
 
-        self.tft.fill_circle(cx - 8, cy - 15, 8, grey)
-        self.tft.fill_circle(cx + 4, cy - 15, 9, grey)
-        self.tft.fill_circle(cx - 2, cy - 22, 7, grey)
-        self.tft.fill_rect(cx - 10, cy - 15, 18, 10, grey)
+        for b in blocks:
+            if b['day'] is None:
+                continue
+            d = b['day']
+            x = b['x']
 
-        for dx in [-8, 0, 8]:
-            self.tft.vline(cx + dx, cy + 8, 14, blue)
-            self.tft.vline(cx + dx + 2, cy + 10, 10, blue)
+            label = d.get('label', '')
+            high = d.get('high', 0)
+            low = d.get('low', 0)
+            icon = d.get('icon', 'cloud')
 
-    def _draw_snow(self):
-        cx, cy = self.ICON_CENTER_X, self.ICON_CENTER_Y
-        grey = self.AC_GREY
-        white = self.AC_WHITE
+            self.tft.text(vga1_8x16, label, x + 30, y_top + 20, muted, st7789.BLACK)
 
-        self.tft.fill_circle(cx - 8, cy - 15, 8, grey)
-        self.tft.fill_circle(cx + 4, cy - 15, 9, grey)
-        self.tft.fill_circle(cx - 2, cy - 22, 7, grey)
-        self.tft.fill_rect(cx - 10, cy - 15, 18, 10, grey)
+            hl = "{:.0f} / {:.0f}".format(high, low)
+            self.tft.text(vga1_8x8, hl, x + 22, y_top + 45, grey, st7789.BLACK)
 
-        for dx in [-10, 0, 10]:
-            for dy in [8, 20]:
-                self._draw_snowflake(cx + dx, cy + dy, white)
+            self._draw_forecast_icon(x + 28, y_top + 60, icon)
 
-    def _draw_snowflake(self, x, y, color):
-        self.tft.hline(x - 3, y, 6, color)
-        self.tft.vline(x, y - 3, 6, color)
-        self.tft.pixel(x - 2, y - 2, color)
-        self.tft.pixel(x + 2, y - 2, color)
-        self.tft.pixel(x - 2, y + 2, color)
-        self.tft.pixel(x + 2, y + 2, color)
-
-    def _draw_partly_cloudy(self):
-        cx, cy = self.ICON_CENTER_X, self.ICON_CENTER_Y
-        yel = self.AC_YELLOW
-        grey = self.AC_GREY
-        blk = st7789.BLACK
-
-        self.tft.fill_circle(cx - 10, cy - 18, 8, yel)
-        self.tft.fill_circle(cx - 10, cy - 18, 5, blk)
-        self.tft.fill_circle(cx - 10, cy - 18, 4, yel)
-
-        self.tft.fill_circle(cx - 8, cy - 2, 8, grey)
-        self.tft.fill_circle(cx + 4, cy - 2, 9, grey)
-        self.tft.fill_circle(cx + 12, cy - 5, 6, grey)
-        self.tft.fill_rect(cx - 10, cy - 2, 18, 10, grey)
-
-    def _draw_thunderstorm(self):
-        cx, cy = self.ICON_CENTER_X, self.ICON_CENTER_Y
-        grey = self.AC_GREY
-        yel = self.AC_YELLOW
-
-        self.tft.fill_circle(cx - 10, cy - 20, 8, grey)
-        self.tft.fill_circle(cx + 4, cy - 20, 10, grey)
-        self.tft.fill_circle(cx + 14, cy - 16, 6, grey)
-        self.tft.fill_rect(cx - 12, cy - 20, 20, 12, grey)
-
-        self.tft.line(cx, cy - 2, cx + 16, cy + 10, yel)
-        self.tft.line(cx + 16, cy + 10, cx + 4, cy + 10, yel)
-        self.tft.line(cx + 4, cy + 10, cx - 6, cy + 22, yel)
-        self.tft.line(cx - 6, cy + 22, cx - 16, cy + 22, yel)
-
-    def _icos(self, degrees):
-        import math
-        return int(math.cos(math.radians(degrees)) * 1000)
-
-    def _isin(self, degrees):
-        import math
-        return int(math.sin(math.radians(degrees)) * 1000)
+    def _draw_forecast_icon(self, x, y, icon_code):
+        if icon_code == "sun":
+            self.tft.fill_circle(x + 16, y + 16, 14, st7789.color565(255, 200, 0))
+            self.tft.fill_circle(x + 16, y + 16, 10, st7789.color565(255, 160, 0))
+        elif icon_code == "cloud" or icon_code == "partly-cloudy":
+            self.tft.fill_circle(x + 8, y + 20, 10, self.GREY)
+            self.tft.fill_circle(x + 22, y + 18, 12, self.GREY)
+            self.tft.fill_rect(x, y + 18, 34, 16, self.GREY)
+        elif icon_code == "rain":
+            self.tft.fill_circle(x + 8, y + 14, 8, self.GREY)
+            self.tft.fill_circle(x + 20, y + 12, 10, self.GREY)
+            self.tft.fill_rect(x, y + 12, 28, 12, self.GREY)
+            for dx in [6, 14, 22]:
+                for dy in [28, 34]:
+                    self.tft.vline(x + dx, y + dy, 8, self.BLUE)
+        elif icon_code == "snow":
+            self.tft.fill_circle(x + 8, y + 14, 8, self.GREY)
+            self.tft.fill_circle(x + 20, y + 12, 10, self.GREY)
+            self.tft.fill_rect(x, y + 12, 28, 12, self.GREY)
+            for dy in [28, 36]:
+                for dx in [6, 14, 22]:
+                    self.tft.hline(x + dx - 2, y + dy, 4, self.WHITE)
+        elif icon_code == "thunderstorm":
+            self.tft.fill_circle(x + 8, y + 14, 8, self.GREY)
+            self.tft.fill_circle(x + 20, y + 12, 10, self.GREY)
+            self.tft.fill_rect(x, y + 12, 28, 12, self.GREY)
+            self.tft.line(x + 16, y + 26, x + 22, y + 34, self.YELLOW)
+            self.tft.line(x + 22, y + 34, x + 12, y + 34, self.YELLOW)
+            self.tft.line(x + 12, y + 34, x + 18, y + 42, self.YELLOW)

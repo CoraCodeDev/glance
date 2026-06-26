@@ -1,8 +1,9 @@
 # Status panel renderer
-# WiFi SSID, IP, RSSI, uptime, free memory. No API calls.
+# Branding, WiFi, IP, RSSI, uptime, free memory, firmware version
 
 import st7789
 from panels import Panel, TEXT_X
+from fonts import vga1_8x8, vga1_8x16, vga2_16x32
 import time
 import gc
 import network
@@ -10,9 +11,10 @@ import config
 
 
 class StatusPanel(Panel):
-    def __init__(self, tft, wlan):
+    def __init__(self, tft, wlan, version="0.1.0"):
         super().__init__(tft)
         self.wlan = wlan
+        self.version = version
         self._boot_time = time.ticks_ms()
 
     def render(self):
@@ -24,13 +26,21 @@ class StatusPanel(Panel):
     def _draw(self):
         self.tft.fill(st7789.BLACK)
 
-        font = st7789.fonts.vga1_8x16
-        small = st7789.fonts.vga1_8x8
-        accent = st7789.color565(108, 92, 231)
+        purple = st7789.color565(108, 92, 231)
         muted = st7789.color565(160, 160, 160)
-        y = 20
+        dim = st7789.color565(130, 130, 130)
 
-        ssid = config.SSID
+        self.tft.text(vga2_16x32, "GLANCE", 30, 30, purple, st7789.BLACK)
+        self.tft.text(vga1_8x16, "by CoraCode", 90, 70, dim, st7789.BLACK)
+        self.tft.text(vga1_8x8, "v" + self.version, 140, 90, st7789.color565(100, 100, 100), st7789.BLACK)
+
+        y = 120
+        font = vga1_8x16
+
+        try:
+            ssid = config.SSID
+        except Exception:
+            ssid = "Unknown"
 
         self.tft.text(font, ssid, TEXT_X, y, st7789.WHITE, st7789.BLACK)
         y += 25

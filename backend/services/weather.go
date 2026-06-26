@@ -12,12 +12,20 @@ import (
 )
 
 type WeatherData struct {
-	TempCelsius   float64 `json:"temp"`
-	ConditionText string  `json:"condition"`
-	IconCode      string  `json:"icon_code"`
-	HighCelsius   float64 `json:"high"`
-	LowCelsius    float64 `json:"low"`
-	LocationName  string  `json:"location"`
+	TempCelsius   float64        `json:"temp"`
+	ConditionText string         `json:"condition"`
+	IconCode      string         `json:"icon_code"`
+	HighCelsius   float64        `json:"high"`
+	LowCelsius    float64        `json:"low"`
+	LocationName  string         `json:"location"`
+	Forecast      []ForecastDay  `json:"forecast"`
+}
+
+type ForecastDay struct {
+	Label string  `json:"label"`
+	High  float64 `json:"high"`
+	Low   float64 `json:"low"`
+	Icon  string  `json:"icon"`
 }
 
 type WeatherService struct {
@@ -45,7 +53,7 @@ func NewWeatherService() *WeatherService {
 		lon = -2.2931
 	}
 
-	ttl := 15 * time.Minute
+	ttl := 30 * time.Minute
 	if ttlStr := os.Getenv("WEATHER_CACHE_TTL"); ttlStr != "" {
 		if d, err := time.ParseDuration(ttlStr); err == nil {
 			ttl = d
@@ -118,7 +126,7 @@ func (w *WeatherService) GetWeather() (*WeatherData, error) {
 
 func (w *WeatherService) fetch() (*WeatherData, error) {
 	url := fmt.Sprintf(
-		"https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+		"https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4",
 		w.latitude, w.longitude,
 	)
 
@@ -138,6 +146,8 @@ func (w *WeatherService) fetch() (*WeatherData, error) {
 			WeatherCode   int     `json:"weather_code"`
 		} `json:"current"`
 		Daily struct {
+			Time             []string  `json:"time"`
+			WeatherCode     []int     `json:"weather_code"`
 			Temperature2MMax []float64 `json:"temperature_2m_max"`
 			Temperature2MMin []float64 `json:"temperature_2m_min"`
 		} `json:"daily"`
@@ -158,6 +168,36 @@ func (w *WeatherService) fetch() (*WeatherData, error) {
 		low = result.Daily.Temperature2MMin[0]
 	}
 
+	forecast := make([]ForecastDay, 0)
+	for i := 0; i < len(result.Daily.Time) && i < 4; i++ {
+		dayHigh := 0.0
+		dayLow := 0.0
+		if i < len(result.Daily.Temperature2MMax) {
+			dayHigh = result.Daily.Temperature2MMax[i]
+		}
+		if i < len(result.Daily.Temperature2MMin) {
+			dayLow = result.Daily.Temperature2MMin[i]
+		}
+		dayIcon := "cloud"
+		if i < len(result.Daily.WeatherCode) {
+			dayIcon, _ = mapWMOCode(result.Daily.WeatherCode[i])
+		}
+
+		label := "Day"
+		if t, err := time.Parse("2006-01-02", result.Daily.Time[i]); err == nil {
+			label = t.Format("Mon")
+		} else if t, err := time.Parse("2006-01-02T15:04:05-07:00", result.Daily.Time[i]); err == nil {
+			label = t.Format("Mon")
+		}
+
+		forecast = append(forecast, ForecastDay{
+			Label: label,
+			High:  dayHigh,
+			Low:   dayLow,
+			Icon:  dayIcon,
+		})
+	}
+
 	return &WeatherData{
 		TempCelsius:   result.Current.Temperature2M,
 		ConditionText: condition,
@@ -165,6 +205,7 @@ func (w *WeatherService) fetch() (*WeatherData, error) {
 		HighCelsius:   high,
 		LowCelsius:    low,
 		LocationName:  w.location,
+		Forecast:      forecast,
 	}, nil
 }
 

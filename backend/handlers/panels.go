@@ -17,12 +17,13 @@ type PanelConfig struct {
 }
 
 type WeatherResponse struct {
-	Temp      float64 `json:"temp"`
-	Condition string  `json:"condition"`
-	IconCode  string  `json:"icon_code"`
-	High      float64 `json:"high"`
-	Low       float64 `json:"low"`
-	Location  string  `json:"location"`
+	Temp      float64                `json:"temp"`
+	Condition string                 `json:"condition"`
+	IconCode  string                 `json:"icon_code"`
+	High      float64                `json:"high"`
+	Low       float64                `json:"low"`
+	Location  string                 `json:"location"`
+	Forecast  []services.ForecastDay `json:"forecast"`
 }
 
 type SonosResponse struct {
@@ -85,6 +86,7 @@ func WeatherPanelHandler(weatherService *services.WeatherService) http.HandlerFu
 			High:      data.HighCelsius,
 			Low:       data.LowCelsius,
 			Location:  data.LocationName,
+			Forecast:  data.Forecast,
 		})
 	}
 }

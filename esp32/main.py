@@ -17,6 +17,7 @@ import st7789
 
 import config
 import tft_config
+from fonts import vga1_8x8, vga2_8x16
 from api import get_panels
 from panels.weather import WeatherPanel
 from panels.photo import PhotoPanel
@@ -35,54 +36,74 @@ TEXT_X = const(10)
 
 
 def draw_splash():
+    from fonts import vga2_16x32, vga1_8x16, vga1_8x8
     tft.fill(st7789.BLACK)
+    purple = st7789.color565(108, 92, 231)
+    grey = st7789.color565(140, 140, 140)
+    dim = st7789.color565(160, 160, 160)
 
-    tft.text(st7789.fonts.vga1_8x8, "Glance", 10, 40, st7789.color565(108, 92, 231), st7789.BLACK)
+    tft.text(vga2_16x32, "GLANCE", 40, 80, purple, st7789.BLACK)
 
-    tft.text(tft.fonts.vga2_8x16, "ESP32 v" + VERSION, 10, 80, st7789.WHITE, st7789.BLACK)
-    tft.text(tft.fonts.vga2_8x16, "by CoraCode", 10, 100, st7789.color565(140, 140, 140), st7789.BLACK)
+    tft.text(vga1_8x16, "by CoraCode", 90, 120, grey, st7789.BLACK)
 
-    tft.text(tft.fonts.vga1_8x8, "Connecting...", 10, 200, st7789.color565(160, 160, 160), st7789.BLACK)
-    tft.show()
+    tft.text(vga1_8x16, "ESP32  v" + VERSION, 10, 200, dim, st7789.BLACK)
+    tft.text(vga1_8x8, "Connecting...", 10, 240, dim, st7789.BLACK)
+    
 
 
 def connect_wifi():
     wlan = network.WLAN(network.STA_IF)
-    wlan.active(True)
+    
+    if wlan.isconnected():
+        return wlan
 
-    if not wlan.isconnected():
+    for attempt in range(2):
+        wlan.active(False)
+        time.sleep(2)
+        wlan.active(True)
+        time.sleep(4)
+
         wlan.connect(config.SSID, config.PASSWORD)
 
         t = time.ticks_ms()
         while not wlan.isconnected():
             if time.ticks_diff(time.ticks_ms(), t) > 10000:
-                tft.text(tft.fonts.vga1_8x8, "WiFi timeout", 10, 220,
-                         st7789.color565(255, 0, 0), st7789.BLACK)
-                tft.show()
-                time.sleep(3)
-                tft.fill(st7789.BLACK)
-                machine.reset()
-
+                break
             time.sleep(0.5)
 
-    tft.text(tft.fonts.vga1_8x8, "WiFi connected", 10, 220,
-             st7789.color565(0, 184, 148), st7789.BLACK)
-    tft.text(tft.fonts.vga1_8x8, wlan.ifconfig()[0], 10, 235,
-             st7789.WHITE, st7789.BLACK)
-    tft.show()
+        if wlan.isconnected():
+            tft.text(vga1_8x8, "WiFi connected", 10, 220,
+                     st7789.color565(0, 184, 148), st7789.BLACK)
+            tft.text(vga1_8x8, wlan.ifconfig()[0], 10, 235,
+                     st7789.WHITE, st7789.BLACK)
+            return wlan
+
+    tft.text(vga1_8x8, "WiFi unavailable", 10, 220,
+             st7789.color565(255, 150, 0), st7789.BLACK)
+    time.sleep(2)
     return wlan
+
+
+def reconnect_wifi(wlan):
+    wlan.connect(config.SSID, config.PASSWORD)
+    t = time.ticks_ms()
+    while not wlan.isconnected():
+        if time.ticks_diff(time.ticks_ms(), t) > 10000:
+            return False
+        time.sleep(0.5)
+    return True
 
 
 def sync_time():
     try:
         ntptime.settime()
-        tft.text(tft.fonts.vga1_8x8, "NTP synced", 10, 250,
+        tft.text(vga1_8x8, "NTP synced", 10, 250,
                  st7789.color565(0, 184, 148), st7789.BLACK)
-        tft.show()
+        
     except Exception as e:
-        tft.text(tft.fonts.vga1_8x8, "NTP failed", 10, 250,
+        tft.text(vga1_8x8, "NTP failed", 10, 250,
                  st7789.color565(225, 112, 85), st7789.BLACK)
-        tft.show()
+        
         time.sleep(1)
 
 
@@ -93,11 +114,11 @@ def main():
 
     time.sleep(1)
     tft.fill(st7789.BLACK)
-    tft.show()
+    tft.text(vga2_8x16, "Loading...", 10, 100, st7789.color565(160, 160, 160), st7789.BLACK)
 
     panels = [
         ClockPanel(tft),
-        StatusPanel(tft, wlan),
+        StatusPanel(tft, wlan, VERSION),
         WeatherPanel(tft),
         PhotoPanel(tft),
         NowPlayingPanel(tft),
@@ -114,8 +135,12 @@ def main():
     rotation_count = 0
     default_interval = 10
 
+    offline = not wlan.isconnected()
     while True:
         gc.collect()
+
+        if not wlan.isconnected() and not offline:
+            reconnect_wifi(wlan)
 
         if len(panel_order) > 0:
             panel = panel_map.get(panel_order[current_index])
@@ -126,7 +151,12 @@ def main():
 
         if panel is not None:
             panel.render()
-            tft.show()
+            if panel.skip:
+                current_index += 1
+                if current_index >= len(panel_order) or current_index >= len(panels):
+                    current_index = 0
+                continue
+            
 
         start = time.ticks_ms()
         while time.ticks_diff(time.ticks_ms(), start) < interval * 1000:
@@ -142,14 +172,15 @@ def main():
             current_index = 0
 
         rotation_count += 1
-        if rotation_count >= len(panel_order) or rotation_count >= len(panels):
+        if rotation_count >= max(len(panel_order), 5) or rotation_count >= len(panels):
             rotation_count = 0
-            new_panels = get_panels()
-            if new_panels:
-                panel_order = [p["type"] for p in new_panels]
-                panel_intervals = {p["type"]: p["interval"] for p in new_panels}
-                extend_on_active = {p["type"]: p.get("extend_on_active", False) for p in new_panels}
-                gc.collect()
+            if wlan.isconnected():
+                new_panels = get_panels()
+                if new_panels:
+                    panel_order = [p["type"] for p in new_panels]
+                    panel_intervals = {p["type"]: p["interval"] for p in new_panels}
+                    extend_on_active = {p["type"]: p.get("extend_on_active", False) for p in new_panels}
+            gc.collect()
 
 
 main()

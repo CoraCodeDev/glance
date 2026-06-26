@@ -4,8 +4,14 @@
 import urequests
 import ujson
 import gc
+import socket
 
 import config
+
+try:
+    socket.setdefaulttimeout(5)
+except Exception:
+    pass
 
 
 def _request(method, path):
