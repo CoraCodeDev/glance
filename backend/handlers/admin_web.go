@@ -67,9 +67,9 @@ func renderWithContent(w http.ResponseWriter, contentName string, data *pageData
 func AdminDashboardHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
-			Title:   "Dashboard",
+			Title:     "Dashboard",
 			CSRFToken: csrfToken(r),
-			Version: version,
+			Version:   version,
 		}
 
 		if db != nil {
@@ -88,9 +88,9 @@ func AdminDashboardHandler(db *sqlx.DB, version string) http.HandlerFunc {
 func AdminPhotosPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
-			Title:   "Photos",
+			Title:     "Photos",
 			CSRFToken: csrfToken(r),
-			Version: version,
+			Version:   version,
 		}
 
 		if db != nil {
@@ -118,9 +118,9 @@ func AdminPhotosPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 func AdminPanelsPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
-			Title:   "Panels",
+			Title:     "Panels",
 			CSRFToken: csrfToken(r),
-			Version: version,
+			Version:   version,
 		}
 
 		if db != nil {
@@ -146,11 +146,11 @@ func AdminWeatherPageHandler(version string) http.HandlerFunc {
 		lat, lon, location := loadWeatherConfig()
 
 		data := &pageData{
-			Title:    "Weather Settings",
+			Title:     "Weather Settings",
 			CSRFToken: csrfToken(r),
-			Version:  version,
-			Location: location,
-			Latitude: lat,
+			Version:   version,
+			Location:  location,
+			Latitude:  lat,
 			Longitude: lon,
 		}
 
@@ -230,8 +230,8 @@ func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
 		for _, p := range panels {
 			order := r.FormValue("order_" + p.ID)
 			interval := r.FormValue("interval_" + p.ID)
-			enabled := r.FormValue("enabled_" + p.ID) == "on"
-			extend := r.FormValue("extend_" + p.ID) == "on"
+			enabled := r.FormValue("enabled_"+p.ID) == "on"
+			extend := r.FormValue("extend_"+p.ID) == "on"
 
 			orderInt, _ := strconv.Atoi(order)
 			intervalInt, _ := strconv.Atoi(interval)

@@ -31,4 +31,4 @@ func NewTestImage(w, h int) *testImage {
 
 func (t *testImage) ColorModel() color.Model { return color.RGBAModel }
 func (t *testImage) Bounds() image.Rectangle { return image.Rect(0, 0, t.width, t.height) }
-func (t *testImage) At(x, y int) color.Color  { return color.RGBA{128, 128, 128, 255} }
+func (t *testImage) At(x, y int) color.Color { return color.RGBA{128, 128, 128, 255} }
