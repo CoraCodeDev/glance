@@ -69,6 +69,7 @@ func main() {
 		r.Use(middleware.WebSession)
 		r.Use(middleware.CSRF)
 		r.Get("/", handlers.AdminDashboardHandler(db, Version))
+		r.Post("/login", handlers.AdminLoginHandler())
 		r.Get("/photos", handlers.AdminPhotosPageHandler(db, Version))
 		r.Get("/panels", handlers.AdminPanelsPageHandler(db, Version))
 		r.Get("/weather", handlers.AdminWeatherPageHandler(Version))

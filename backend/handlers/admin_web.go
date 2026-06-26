@@ -309,6 +309,12 @@ func saveWeatherConfig() {
 	}
 }
 
+func AdminLoginHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/admin/", http.StatusSeeOther)
+	}
+}
+
 func AdminPhotoPreviewHandler(photoService *services.PhotoService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
