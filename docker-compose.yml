@@ -1,10 +1,10 @@
-version: "3.8"
 services:
   api:
     build: ./backend
     ports: ["8080:8080"]
     volumes:
-      - ./backend/data/photos:/app/data/photos
+      - ./backend/data/photos:/data/photos
+      - ./backend/data/sonos:/data/sonos
     environment:
       - DATABASE_URL=postgres://glance:password@db:5432/glance?sslmode=disable
       - GLANCE_API_KEY=${GLANCE_API_KEY}
