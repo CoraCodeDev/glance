@@ -97,7 +97,16 @@ func PhotoPanelHandler(photoService *services.PhotoService) http.HandlerFunc {
 			return
 		}
 
-		_, data, err := photoService.GetRandom(true)
+		id := r.URL.Query().Get("id")
+		var err error
+		var data []byte
+
+		if id != "" {
+			_, data, err = photoService.GetByID(id)
+		} else {
+			_, data, err = photoService.GetRandom(true)
+		}
+
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusNoContent)

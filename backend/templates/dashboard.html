@@ -1,0 +1,29 @@
+{{define "dashboard-content"}}
+<div class="dashboard">
+    <div class="card">
+        <h2>Dashboard</h2>
+    </div>
+
+    <div class="stats">
+        <div class="stat-card">
+            <span class="stat-value">{{.PhotoCount}}</span>
+            <span class="stat-label">Photos</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-value">{{.PanelCount}}</span>
+            <span class="stat-label">Panels</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-value">{{.Version}}</span>
+            <span class="stat-label">Server Version</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Quick Actions</h3>
+        <a href="/admin/photos" class="btn">Manage Photos</a>
+        <a href="/admin/panels" class="btn">Configure Panels</a>
+        <a href="/admin/weather" class="btn">Weather Settings</a>
+    </div>
+</div>
+{{end}}

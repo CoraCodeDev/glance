@@ -1,0 +1,45 @@
+{{define "panels-content"}}
+<div class="page-header">
+    <h2>Panel Configuration</h2>
+</div>
+
+{{if .Message}}
+<div class="alert alert-success">{{.Message}}</div>
+{{end}}
+
+<form action="/admin/panels/update" method="POST" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <table class="panel-table">
+        <thead>
+            <tr>
+                <th>Order</th>
+                <th>Type</th>
+                <th>Interval (seconds)</th>
+                <th>Enabled</th>
+                <th>Extend on Active</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Panels}}
+            <tr>
+                <td>
+                    <input type="number" name="order_{{.ID}}" value="{{.DisplayOrder}}" min="0" class="order-input">
+                </td>
+                <td class="panel-type">{{.Type}}</td>
+                <td>
+                    <input type="number" name="interval_{{.ID}}" value="{{.IntervalSeconds}}" min="1" max="300" class="interval-input">
+                </td>
+                <td>
+                    <input type="checkbox" name="enabled_{{.ID}}" {{if .Enabled}}checked{{end}}>
+                </td>
+                <td>
+                    <input type="checkbox" name="extend_{{.ID}}" {{if .ExtendOnActive}}checked{{end}}>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+
+    <button type="submit" class="btn">Save Changes</button>
+</form>
+{{end}}

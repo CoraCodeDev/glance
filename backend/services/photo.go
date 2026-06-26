@@ -91,13 +91,27 @@ func (p *PhotoService) GetRandom(enabled bool) (*Photo, []byte, error) {
 		return nil, nil, err
 	}
 
-	filepath := filepath.Join(p.storageDir, photo.Filename)
-	data, err := os.ReadFile(filepath)
+	return p.readPhotoFile(&photo)
+}
+
+func (p *PhotoService) GetByID(id string) (*Photo, []byte, error) {
+	var photo Photo
+	err := p.db.Get(&photo, "SELECT id, filename, enabled, uploaded_at FROM photos WHERE id = $1", id)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return &photo, data, nil
+	return p.readPhotoFile(&photo)
+}
+
+func (p *PhotoService) readPhotoFile(photo *Photo) (*Photo, []byte, error) {
+	filePath := filepath.Join(p.storageDir, photo.Filename)
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return photo, data, nil
 }
 
 func (p *PhotoService) List() ([]Photo, error) {

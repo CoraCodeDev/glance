@@ -1,0 +1,323 @@
+package handlers
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jmoiron/sqlx"
+
+	"github.com/CoraCodeDev/glance/services"
+	tmpl "github.com/CoraCodeDev/glance/templates"
+)
+
+type pageData struct {
+	Title      string
+	CSRFToken  string
+	Version    string
+	Content    template.HTML
+	Photos     []services.Photo
+	Panels     []FullPanelConfig
+	Location   string
+	Latitude   float64
+	Longitude  float64
+	Error      string
+	Message    string
+	PhotoCount int
+	PanelCount int
+}
+
+type FullPanelConfig struct {
+	ID              string `db:"id"`
+	Type            string `db:"type"`
+	DisplayOrder    int    `db:"display_order"`
+	IntervalSeconds int    `db:"interval_seconds"`
+	Enabled         bool   `db:"enabled"`
+	ExtendOnActive  bool   `db:"extend_on_active"`
+}
+
+func csrfToken(r *http.Request) string {
+	if c, err := r.Cookie("glance_csrf"); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+func renderWithContent(w http.ResponseWriter, contentName string, data *pageData) {
+	var buf bytes.Buffer
+	if err := tmpl.All.ExecuteTemplate(&buf, contentName, data); err != nil {
+		http.Error(w, "template error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	data.Content = template.HTML(buf.String())
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := tmpl.All.ExecuteTemplate(w, "layout.html", data); err != nil {
+		http.Error(w, "template error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func AdminDashboardHandler(db *sqlx.DB, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data := &pageData{
+			Title:   "Dashboard",
+			CSRFToken: csrfToken(r),
+			Version: version,
+		}
+
+		if db != nil {
+			if err := db.Get(&data.PhotoCount, "SELECT count(*) FROM photos"); err != nil {
+				log.Printf("dashboard: failed to get photo count: %v", err)
+			}
+			if err := db.Get(&data.PanelCount, "SELECT count(*) FROM panel_config WHERE enabled = true"); err != nil {
+				log.Printf("dashboard: failed to get panel count: %v", err)
+			}
+		}
+
+		renderWithContent(w, "dashboard-content", data)
+	}
+}
+
+func AdminPhotosPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data := &pageData{
+			Title:   "Photos",
+			CSRFToken: csrfToken(r),
+			Version: version,
+		}
+
+		if db != nil {
+			if err := db.Select(&data.Photos, "SELECT id, filename, enabled, uploaded_at FROM photos ORDER BY uploaded_at DESC"); err != nil {
+				log.Printf("photos: failed to list photos: %v", err)
+			}
+			if data.Photos == nil {
+				data.Photos = []services.Photo{}
+			}
+		}
+
+		errorMsg := r.URL.Query().Get("error")
+		messageMsg := r.URL.Query().Get("message")
+		if errorMsg != "" {
+			data.Error = errorMsg
+		}
+		if messageMsg != "" {
+			data.Message = messageMsg
+		}
+
+		renderWithContent(w, "photos-content", data)
+	}
+}
+
+func AdminPanelsPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data := &pageData{
+			Title:   "Panels",
+			CSRFToken: csrfToken(r),
+			Version: version,
+		}
+
+		if db != nil {
+			if err := db.Select(&data.Panels, "SELECT id, type, display_order, interval_seconds, enabled, extend_on_active FROM panel_config ORDER BY display_order"); err != nil {
+				log.Printf("panels: failed to list panels: %v", err)
+			}
+			if data.Panels == nil {
+				data.Panels = []FullPanelConfig{}
+			}
+		}
+
+		messageMsg := r.URL.Query().Get("message")
+		if messageMsg != "" {
+			data.Message = messageMsg
+		}
+
+		renderWithContent(w, "panels-content", data)
+	}
+}
+
+func AdminWeatherPageHandler(version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		lat, lon, location := loadWeatherConfig()
+
+		data := &pageData{
+			Title:    "Weather Settings",
+			CSRFToken: csrfToken(r),
+			Version:  version,
+			Location: location,
+			Latitude: lat,
+			Longitude: lon,
+		}
+
+		errorMsg := r.URL.Query().Get("error")
+		messageMsg := r.URL.Query().Get("message")
+		if errorMsg != "" {
+			data.Error = errorMsg
+		}
+		if messageMsg != "" {
+			data.Message = messageMsg
+		}
+
+		renderWithContent(w, "weather-content", data)
+	}
+}
+
+func AdminPhotosUploadWebHandler(photoService *services.PhotoService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.ParseMultipartForm(10 << 20)
+
+		file, header, err := r.FormFile("photo")
+		if err != nil {
+			http.Redirect(w, r, "/admin/photos?error=No+file+selected", http.StatusSeeOther)
+			return
+		}
+		defer file.Close()
+
+		raw, err := io.ReadAll(file)
+		if err != nil {
+			http.Redirect(w, r, "/admin/photos?error=Failed+to+read+file", http.StatusSeeOther)
+			return
+		}
+
+		_, err = photoService.ProcessAndSave(raw, header.Filename)
+		if err != nil {
+			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			return
+		}
+
+		http.Redirect(w, r, "/admin/photos?message=Photo+uploaded+successfully", http.StatusSeeOther)
+	}
+}
+
+func AdminPhotosToggleWebHandler(photoService *services.PhotoService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "id")
+		if _, err := photoService.Toggle(id); err != nil {
+			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/admin/photos?message=Toggled+successfully", http.StatusSeeOther)
+	}
+}
+
+func AdminPhotosDeleteWebHandler(photoService *services.PhotoService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "id")
+		if err := photoService.Delete(id); err != nil {
+			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/admin/photos?message=Photo+deleted", http.StatusSeeOther)
+	}
+}
+
+func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("panels: failed to parse form: %v", err)
+		}
+
+		var panels []FullPanelConfig
+		if err := db.Select(&panels, "SELECT id, type, display_order, interval_seconds, enabled, extend_on_active FROM panel_config ORDER BY display_order"); err != nil {
+			log.Printf("panels: failed to select panels: %v", err)
+		}
+
+		for _, p := range panels {
+			order := r.FormValue("order_" + p.ID)
+			interval := r.FormValue("interval_" + p.ID)
+			enabled := r.FormValue("enabled_" + p.ID) == "on"
+			extend := r.FormValue("extend_" + p.ID) == "on"
+
+			orderInt, _ := strconv.Atoi(order)
+			intervalInt, _ := strconv.Atoi(interval)
+			if intervalInt < 1 {
+				intervalInt = 10
+			}
+
+			_, err := db.Exec(
+				"UPDATE panel_config SET display_order = $1, interval_seconds = $2, enabled = $3, extend_on_active = $4 WHERE id = $5",
+				orderInt, intervalInt, enabled, extend, p.ID,
+			)
+			if err != nil {
+				log.Printf("panels: failed to update panel %s: %v", p.ID, err)
+			}
+		}
+
+		http.Redirect(w, r, "/admin/panels?message=Panel+configuration+updated", http.StatusSeeOther)
+	}
+}
+
+func AdminWeatherUpdateHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("weather: failed to parse form: %v", err)
+		}
+		location := r.FormValue("location")
+		lat := r.FormValue("latitude")
+		lon := r.FormValue("longitude")
+
+		if location != "" {
+			os.Setenv("WEATHER_LOCATION", location)
+		}
+		if lat != "" {
+			os.Setenv("WEATHER_LATITUDE", lat)
+		}
+		if lon != "" {
+			os.Setenv("WEATHER_LONGITUDE", lon)
+		}
+
+		saveWeatherConfig()
+
+		http.Redirect(w, r, "/admin/weather?message=Weather+settings+updated", http.StatusSeeOther)
+	}
+}
+
+func loadWeatherConfig() (lat, lon float64, location string) {
+	lat = 53.4830
+	lon = -2.2931
+	location = "Salford"
+
+	if envVal := os.Getenv("WEATHER_LATITUDE"); envVal != "" {
+		if v, err := strconv.ParseFloat(envVal, 64); err == nil && v != 0 {
+			lat = v
+		}
+	}
+	if envVal := os.Getenv("WEATHER_LONGITUDE"); envVal != "" {
+		if v, err := strconv.ParseFloat(envVal, 64); err == nil && v != 0 {
+			lon = v
+		}
+	}
+	if envVal := os.Getenv("WEATHER_LOCATION"); envVal != "" {
+		location = envVal
+	}
+	return
+}
+
+func saveWeatherConfig() {
+	data := fmt.Sprintf("WEATHER_LATITUDE=%s\nWEATHER_LONGITUDE=%s\nWEATHER_LOCATION=%s\n",
+		os.Getenv("WEATHER_LATITUDE"),
+		os.Getenv("WEATHER_LONGITUDE"),
+		os.Getenv("WEATHER_LOCATION"),
+	)
+	if err := os.WriteFile("data/weather.env", []byte(data), 0600); err != nil {
+		log.Printf("weather: failed to save config: %v", err)
+	}
+}
+
+func AdminPhotoPreviewHandler(photoService *services.PhotoService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "id")
+		_, data, err := photoService.GetByID(id)
+		if err != nil {
+			http.Error(w, "photo not found", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write(data)
+	}
+}

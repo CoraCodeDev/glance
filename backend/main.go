@@ -66,12 +66,32 @@ func main() {
 	})
 
 	r.Route("/admin", func(r chi.Router) {
+		r.Use(middleware.WebSession)
+		r.Use(middleware.CSRF)
+		r.Get("/", handlers.AdminDashboardHandler(db, Version))
+		r.Get("/photos", handlers.AdminPhotosPageHandler(db, Version))
+		r.Get("/panels", handlers.AdminPanelsPageHandler(db, Version))
+		r.Get("/weather", handlers.AdminWeatherPageHandler(Version))
+		r.Get("/photo/{id}", handlers.AdminPhotoPreviewHandler(photoService))
+
+		r.Post("/photos/upload", handlers.AdminPhotosUploadWebHandler(photoService))
+		r.Post("/photos/{id}/toggle", handlers.AdminPhotosToggleWebHandler(photoService))
+		r.Post("/photos/{id}/delete", handlers.AdminPhotosDeleteWebHandler(photoService))
+
+		r.Post("/panels/update", handlers.AdminPanelsUpdateHandler(db))
+		r.Post("/weather/update", handlers.AdminWeatherUpdateHandler())
+	})
+
+	r.Route("/admin/api", func(r chi.Router) {
 		r.Use(middleware.APIKey)
 		r.Get("/photos", handlers.AdminPhotosListHandler(photoService))
 		r.Post("/photos", handlers.AdminPhotosUploadHandler(photoService))
 		r.Delete("/photos/{id}", handlers.AdminPhotosDeleteHandler(photoService))
 		r.Put("/photos/{id}/toggle", handlers.AdminPhotosToggleHandler(photoService))
 	})
+
+	fileServer := http.FileServer(http.Dir("static"))
+	r.Handle("/static/*", http.StripPrefix("/static/", fileServer))
 
 	addr := fmt.Sprintf(":%s", port)
 	log.Printf("Glance backend starting on %s", addr)
