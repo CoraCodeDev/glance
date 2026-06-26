@@ -26,10 +26,10 @@ type WeatherService struct {
 	longitude float64
 	location  string
 
-	mu      sync.RWMutex
-	cache   *WeatherData
+	mu       sync.RWMutex
+	cache    *WeatherData
 	cachedAt time.Time
-	ttl     time.Duration
+	ttl      time.Duration
 }
 
 func NewWeatherService() *WeatherService {

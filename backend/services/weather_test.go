@@ -6,9 +6,9 @@ import (
 
 func TestMapWMOCode(t *testing.T) {
 	tests := []struct {
-		code          int
-		expectedIcon  string
-		expectedCond  string
+		code         int
+		expectedIcon string
+		expectedCond string
 	}{
 		{0, "sun", "Clear"},
 		{1, "partly-cloudy", "Mainly Clear"},
