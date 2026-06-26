@@ -1,0 +1,43 @@
+{{define "photos-content"}}
+<div class="page-header">
+    <h2>Photo Management</h2>
+    <form action="/admin/photos/upload" method="POST" enctype="multipart/form-data" class="upload-form">
+        <label for="photo">Upload Photo:</label>
+        <input type="file" id="photo" name="photo" accept="image/jpeg,image/png" required>
+        <button type="submit" class="btn">Upload</button>
+    </form>
+</div>
+
+{{if .Error}}
+<div class="alert alert-error">{{.Error}}</div>
+{{end}}
+{{if .Message}}
+<div class="alert alert-success">{{.Message}}</div>
+{{end}}
+
+<div class="photo-grid">
+    {{range .Photos}}
+    <div class="photo-card {{if not .Enabled}}disabled{{end}}">
+        <div class="photo-preview">
+            <img src="/api/panel/photo" alt="{{.Filename}}" loading="lazy">
+        </div>
+        <div class="photo-info">
+            <span class="photo-name">{{.Filename}}</span>
+            <span class="photo-date">{{.UploadedAt}}</span>
+        </div>
+        <div class="photo-actions">
+            <form action="/admin/photos/{{.ID}}/toggle" method="POST" style="display:inline;">
+                <button type="submit" class="btn btn-small">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
+            </form>
+            <form action="/admin/photos/{{.ID}}/delete" method="POST" style="display:inline;" onsubmit="return confirm('Delete this photo?');">
+                <button type="submit" class="btn btn-small btn-danger">Delete</button>
+            </form>
+        </div>
+    </div>
+    {{end}}
+
+    {{if not .Photos}}
+    <p class="empty-state">No photos uploaded yet. Upload your first photo above.</p>
+    {{end}}
+</div>
+{{end}}

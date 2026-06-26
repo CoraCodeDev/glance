@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Glance Admin — {{.Title}}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <h1>Glance by CoraCode</h1>
+        <nav>
+            <a href="/admin">Dashboard</a>
+            <a href="/admin/photos">Photos</a>
+            <a href="/admin/panels">Panels</a>
+            <a href="/admin/weather">Weather</a>
+        </nav>
+    </header>
+
+    <main>
+        {{.Content}}
+    </main>
+
+    <footer>
+        <p>Glance by CoraCode — v{{.Version}}</p>
+    </footer>
+</body>
+</html>

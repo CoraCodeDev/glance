@@ -17,6 +17,7 @@ RUN apk add --no-cache ca-certificates
 WORKDIR /app
 
 COPY --from=builder /build/glance .
+COPY --from=builder /build/static ./static
 
 EXPOSE 8080
 
