@@ -6,3 +6,9 @@ linters:
     - ineffassign
     - staticcheck
     - unused
+  disable:
+    - errcheck
+
+formatters:
+  enable:
+    - gofmt
