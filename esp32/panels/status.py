@@ -6,6 +6,7 @@ from panels import Panel, TEXT_X
 import time
 import gc
 import network
+import config
 
 
 class StatusPanel(Panel):
@@ -29,10 +30,7 @@ class StatusPanel(Panel):
         muted = st7789.color565(160, 160, 160)
         y = 20
 
-        try:
-            ssid = config.SSID
-        except Exception:
-            ssid = "Unknown"
+        ssid = config.SSID
 
         self.tft.text(font, ssid, TEXT_X, y, st7789.WHITE, st7789.BLACK)
         y += 25

@@ -12,6 +12,7 @@ import ntptime
 import gc
 import sys
 from machine import Pin
+import machine
 import st7789
 
 import config
