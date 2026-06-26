@@ -3,8 +3,9 @@ services:
     image: ghcr.io/coracodedev/glance:latest
     ports: ["8080:8080"]
     volumes:
-      - glance_photos:/app/data/photos
-      - glance_weather:/app/data
+      - glance_photos:/data/photos
+      - glance_sonos:/data/sonos
+      - glance_data:/data
     environment:
       - DATABASE_URL=postgres://glance:${DB_PASSWORD}@db:5432/glance?sslmode=disable
       - GLANCE_API_KEY=${GLANCE_API_KEY}
@@ -34,5 +35,6 @@ services:
 
 volumes:
   glance_photos:
-  glance_weather:
+  glance_sonos:
+  glance_data:
   glance_db:
