@@ -364,12 +364,17 @@ func AdminRailUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc 
 		if err := r.ParseForm(); err != nil {
 			log.Printf("rail: failed to parse form: %v", err)
 		}
-		crs := r.FormValue("station_crs")
+		crs := strings.TrimSpace(r.FormValue("station_crs"))
 		stationName := r.FormValue("station_name")
 		apiKey := r.FormValue("api_key")
 
 		if crs != "" {
-			configStore.Set("rail_station_crs", strings.ToUpper(crs))
+			crs = strings.ToUpper(crs)
+			if len(crs) != 3 {
+				http.Redirect(w, r, "/admin/rail?error=CRS+code+must+be+exactly+3+characters", http.StatusSeeOther)
+				return
+			}
+			configStore.Set("rail_station_crs", crs)
 		}
 		if stationName != "" {
 			configStore.Set("rail_station_name", stationName)

@@ -33,7 +33,7 @@
     </div>
     <div class="form-group">
         <label for="api_key">National Rail API Key</label>
-        <input type="password" id="api_key" name="api_key" value="{{.RailApiKey}}" autocomplete="off">
+        <input type="password" id="api_key" name="api_key" value="" autocomplete="off" placeholder="{{if .RailApiKey}}API key is set (enter new value to change){{else}}Enter API key{{end}}">
         <small>Register at <a href="https://realtime.nationalrail.co.uk/OpenLDBWSRegistration/" target="_blank">National Rail OpenLDBWS</a></small>
     </div>
 
