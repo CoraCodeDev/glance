@@ -44,14 +44,17 @@ func main() {
 		}
 	}
 
+	configStore := glancedb.NewConfigStore(db)
+
 	r := chi.NewRouter()
 
-	weatherService := services.NewWeatherService()
+	weatherService := services.NewWeatherService(configStore)
 	var photoService *services.PhotoService
 	if db != nil {
 		photoService = services.NewPhotoService(db, "data/photos")
 	}
 	sonosService := services.NewSonosService()
+	railService := services.NewRailService(configStore)
 
 	r.Get("/health", handlers.HealthHandler(db))
 
@@ -62,6 +65,7 @@ func main() {
 		r.Get("/panel/weather", handlers.WeatherPanelHandler(weatherService))
 		r.Get("/panel/photo", handlers.PhotoPanelHandler(photoService))
 		r.Get("/panel/sonos", handlers.SonosPanelHandler(sonosService))
+		r.Get("/panel/rail", handlers.RailPanelHandler(railService))
 		r.Get("/sonos/art/{id}", handlers.SonosArtHandler(sonosService))
 	})
 
@@ -72,7 +76,8 @@ func main() {
 		r.Post("/login", handlers.AdminLoginHandler())
 		r.Get("/photos", handlers.AdminPhotosPageHandler(db, Version))
 		r.Get("/panels", handlers.AdminPanelsPageHandler(db, Version))
-		r.Get("/weather", handlers.AdminWeatherPageHandler(Version))
+		r.Get("/weather", handlers.AdminWeatherPageHandler(configStore, Version))
+		r.Get("/rail", handlers.AdminRailPageHandler(configStore, Version))
 		r.Get("/photo/{id}", handlers.AdminPhotoPreviewHandler(photoService))
 
 		r.Post("/photos/upload", handlers.AdminPhotosUploadWebHandler(photoService))
@@ -80,7 +85,8 @@ func main() {
 		r.Post("/photos/{id}/delete", handlers.AdminPhotosDeleteWebHandler(photoService))
 
 		r.Post("/panels/update", handlers.AdminPanelsUpdateHandler(db))
-		r.Post("/weather/update", handlers.AdminWeatherUpdateHandler())
+		r.Post("/weather/update", handlers.AdminWeatherUpdateHandler(configStore))
+		r.Post("/rail/update", handlers.AdminRailUpdateHandler(configStore))
 	})
 
 	r.Route("/admin/api", func(r chi.Router) {

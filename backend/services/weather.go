@@ -4,21 +4,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
+
+	glancedb "github.com/CoraCodeDev/glance/db"
 )
 
 type WeatherData struct {
-	TempCelsius   float64        `json:"temp"`
-	ConditionText string         `json:"condition"`
-	IconCode      string         `json:"icon_code"`
-	HighCelsius   float64        `json:"high"`
-	LowCelsius    float64        `json:"low"`
-	LocationName  string         `json:"location"`
-	Forecast      []ForecastDay  `json:"forecast"`
+	TempCelsius   float64       `json:"temp"`
+	ConditionText string        `json:"condition"`
+	IconCode      string        `json:"icon_code"`
+	HighCelsius   float64       `json:"high"`
+	LowCelsius    float64       `json:"low"`
+	LocationName  string        `json:"location"`
+	Forecast      []ForecastDay `json:"forecast"`
 }
 
 type ForecastDay struct {
@@ -29,10 +29,11 @@ type ForecastDay struct {
 }
 
 type WeatherService struct {
-	client    *http.Client
-	latitude  float64
-	longitude float64
-	location  string
+	client      *http.Client
+	configStore *glancedb.ConfigStore
+	latitude    float64
+	longitude   float64
+	location    string
 
 	mu       sync.RWMutex
 	cache    *WeatherData
@@ -40,58 +41,30 @@ type WeatherService struct {
 	ttl      time.Duration
 }
 
-func NewWeatherService() *WeatherService {
-	loadConfigFile()
-
-	lat, _ := strconv.ParseFloat(os.Getenv("WEATHER_LATITUDE"), 64)
+func NewWeatherService(configStore *glancedb.ConfigStore) *WeatherService {
+	latStr := configVal(configStore, "weather_latitude", "53.4830")
+	lat, _ := strconv.ParseFloat(latStr, 64)
 	if lat == 0 {
 		lat = 53.4830
 	}
 
-	lon, _ := strconv.ParseFloat(os.Getenv("WEATHER_LONGITUDE"), 64)
+	lonStr := configVal(configStore, "weather_longitude", "-2.2931")
+	lon, _ := strconv.ParseFloat(lonStr, 64)
 	if lon == 0 {
 		lon = -2.2931
 	}
 
-	ttl := 30 * time.Minute
-	if ttlStr := os.Getenv("WEATHER_CACHE_TTL"); ttlStr != "" {
-		if d, err := time.ParseDuration(ttlStr); err == nil {
-			ttl = d
-		}
-	}
+	location := configVal(configStore, "weather_location", "Salford")
 
-	location := os.Getenv("WEATHER_LOCATION")
-	if location == "" {
-		location = "Salford"
-	}
+	ttl := 30 * time.Minute
 
 	return &WeatherService{
-		client:    &http.Client{Timeout: 10 * time.Second},
-		latitude:  lat,
-		longitude: lon,
-		location:  location,
-		ttl:       ttl,
-	}
-}
-
-func loadConfigFile() {
-	data, err := os.ReadFile("data/weather.env")
-	if err != nil {
-		return
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) == 2 {
-			key := strings.TrimSpace(parts[0])
-			val := strings.TrimSpace(parts[1])
-			if os.Getenv(key) == "" {
-				os.Setenv(key, val)
-			}
-		}
+		client:      &http.Client{Timeout: 10 * time.Second},
+		configStore: configStore,
+		latitude:    lat,
+		longitude:   lon,
+		location:    location,
+		ttl:         ttl,
 	}
 }
 
@@ -147,7 +120,7 @@ func (w *WeatherService) fetch() (*WeatherData, error) {
 		} `json:"current"`
 		Daily struct {
 			Time             []string  `json:"time"`
-			WeatherCode     []int     `json:"weather_code"`
+			WeatherCode      []int     `json:"weather_code"`
 			Temperature2MMax []float64 `json:"temperature_2m_max"`
 			Temperature2MMin []float64 `json:"temperature_2m_min"`
 		} `json:"daily"`

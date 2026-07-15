@@ -24,6 +24,7 @@ from panels.photo import PhotoPanel
 from panels.nowplaying import NowPlayingPanel
 from panels.clock import ClockPanel
 from panels.status import StatusPanel
+from panels.rail import RailPanel
 
 tft = tft_config.config(rotation=0)
 tft.init()
@@ -55,23 +56,28 @@ def connect_wifi():
     wlan = network.WLAN(network.STA_IF)
     
     if wlan.isconnected():
+        print("WiFi already connected:", wlan.ifconfig()[0])
         return wlan
 
-    for attempt in range(2):
-        wlan.active(False)
-        time.sleep(2)
+    if not wlan.active():
         wlan.active(True)
-        time.sleep(4)
 
+    for attempt in range(4):
+        print("WiFi attempt {}/4: connecting to {}...".format(attempt + 1, config.SSID))
+
+        wlan.disconnect()
+        time.sleep(0.5)
         wlan.connect(config.SSID, config.PASSWORD)
 
         t = time.ticks_ms()
         while not wlan.isconnected():
-            if time.ticks_diff(time.ticks_ms(), t) > 10000:
+            if time.ticks_diff(time.ticks_ms(), t) > 15000:
+                print("WiFi attempt {}/4: timed out".format(attempt + 1))
                 break
             time.sleep(0.5)
 
         if wlan.isconnected():
+            print("WiFi connected:", wlan.ifconfig()[0])
             tft.text(vga1_8x8, "WiFi connected", 10, 220,
                      st7789.color565(0, 184, 148), st7789.BLACK)
             tft.text(vga1_8x8, wlan.ifconfig()[0], 10, 235,
@@ -85,13 +91,22 @@ def connect_wifi():
 
 
 def reconnect_wifi(wlan):
-    wlan.connect(config.SSID, config.PASSWORD)
-    t = time.ticks_ms()
-    while not wlan.isconnected():
-        if time.ticks_diff(time.ticks_ms(), t) > 10000:
-            return False
+    print("WiFi reconnect triggered")
+    for attempt in range(3):
+        wlan.disconnect()
         time.sleep(0.5)
-    return True
+        wlan.connect(config.SSID, config.PASSWORD)
+        t = time.ticks_ms()
+        while not wlan.isconnected():
+            if time.ticks_diff(time.ticks_ms(), t) > 10000:
+                print("WiFi reconnect attempt {}/3: timed out".format(attempt + 1))
+                break
+            time.sleep(0.5)
+        if wlan.isconnected():
+            print("WiFi reconnected:", wlan.ifconfig()[0])
+            return True
+    print("WiFi reconnect failed")
+    return False
 
 
 def sync_time():
@@ -122,12 +137,16 @@ def main():
         WeatherPanel(tft),
         PhotoPanel(tft),
         NowPlayingPanel(tft),
+        RailPanel(tft),
     ]
 
     panel_list = get_panels()
     panel_order = [p["type"] for p in panel_list] if panel_list else []
     panel_intervals = {p["type"]: p["interval"] for p in panel_list} if panel_list else {}
     extend_on_active = {p["type"]: p.get("extend_on_active", False) for p in panel_list} if panel_list else {}
+
+    print("panel_list:", panel_list)
+    print("panel_order:", panel_order)
 
     panel_map = {p.type_name(): p for p in panels}
 
@@ -139,8 +158,17 @@ def main():
     while True:
         gc.collect()
 
-        if not wlan.isconnected() and not offline:
-            reconnect_wifi(wlan)
+        if not wlan.isconnected():
+            if not offline:
+                print("WiFi dropped, attempting reconnect...")
+                if reconnect_wifi(wlan):
+                    offline = False
+                else:
+                    offline = True
+            else:
+                if reconnect_wifi(wlan):
+                    offline = False
+                    print("WiFi restored after being offline")
 
         if len(panel_order) > 0:
             panel = panel_map.get(panel_order[current_index])

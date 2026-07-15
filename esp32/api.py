@@ -36,7 +36,11 @@ def _request(method, path):
 
 
 def get_panels():
-    return _request("GET", "/api/panels")
+    result = _request("GET", "/api/panels")
+    if isinstance(result, list):
+        return result
+    print("get_panels: unexpected response:", result)
+    return None
 
 
 def get_weather():
@@ -64,6 +68,10 @@ def get_photo():
 
 def get_sonos():
     return _request("GET", "/api/panel/sonos")
+
+
+def get_rail():
+    return _request("GET", "/api/panel/rail")
 
 
 def download_album_art(art_url):
