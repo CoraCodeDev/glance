@@ -37,6 +37,11 @@ type SonosResponse struct {
 	AlbumArtURL     string `json:"album_art_url"`
 }
 
+type RailResponse struct {
+	StationName string              `json:"station_name"`
+	Departures  []services.Departure `json:"departures"`
+}
+
 func PanelsHandler(db *sqlx.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -161,5 +166,29 @@ func SonosArtHandler(sonosService *services.SonosService) http.HandlerFunc {
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.WriteHeader(http.StatusOK)
 		w.Write(data)
+	}
+}
+
+func RailPanelHandler(railService *services.RailService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		data, err := railService.GetDepartures()
+		if err != nil {
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"station_name": "unavailable",
+				"departures":   []services.Departure{},
+				"configured":   false,
+			})
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"station_name": data.StationName,
+			"departures":   data.Departures,
+			"configured":   true,
+		})
 	}
 }

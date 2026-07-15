@@ -4,19 +4,19 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"html/template"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jmoiron/sqlx"
 
+	glancedb "github.com/CoraCodeDev/glance/db"
 	"github.com/CoraCodeDev/glance/services"
 	tmpl "github.com/CoraCodeDev/glance/templates"
 )
@@ -31,6 +31,9 @@ type pageData struct {
 	Location   string
 	Latitude   float64
 	Longitude  float64
+	StationName string
+	StationCRS  string
+	RailApiKey  string
 	Error      string
 	Message    string
 	PhotoCount int
@@ -144,9 +147,9 @@ func AdminPanelsPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	}
 }
 
-func AdminWeatherPageHandler(version string) http.HandlerFunc {
+func AdminWeatherPageHandler(configStore *glancedb.ConfigStore, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		lat, lon, location := loadWeatherConfig()
+		lat, lon, location := loadWeatherConfig(configStore)
 
 		data := &pageData{
 			Title:     "Weather Settings",
@@ -255,7 +258,7 @@ func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
 	}
 }
 
-func AdminWeatherUpdateHandler() http.HandlerFunc {
+func AdminWeatherUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			log.Printf("weather: failed to parse form: %v", err)
@@ -265,51 +268,38 @@ func AdminWeatherUpdateHandler() http.HandlerFunc {
 		lon := r.FormValue("longitude")
 
 		if location != "" {
-			os.Setenv("WEATHER_LOCATION", location)
+			configStore.Set("weather_location", location)
 		}
 		if lat != "" {
-			os.Setenv("WEATHER_LATITUDE", lat)
+			configStore.Set("weather_latitude", lat)
 		}
 		if lon != "" {
-			os.Setenv("WEATHER_LONGITUDE", lon)
+			configStore.Set("weather_longitude", lon)
 		}
-
-		saveWeatherConfig()
 
 		http.Redirect(w, r, "/admin/weather?message=Weather+settings+updated", http.StatusSeeOther)
 	}
 }
 
-func loadWeatherConfig() (lat, lon float64, location string) {
+func loadWeatherConfig(configStore *glancedb.ConfigStore) (lat, lon float64, location string) {
 	lat = 53.4830
 	lon = -2.2931
 	location = "Salford"
 
-	if envVal := os.Getenv("WEATHER_LATITUDE"); envVal != "" {
-		if v, err := strconv.ParseFloat(envVal, 64); err == nil && v != 0 {
+	if val, err := configStore.Get("weather_latitude"); err == nil && val != "" {
+		if v, err := strconv.ParseFloat(val, 64); err == nil && v != 0 {
 			lat = v
 		}
 	}
-	if envVal := os.Getenv("WEATHER_LONGITUDE"); envVal != "" {
-		if v, err := strconv.ParseFloat(envVal, 64); err == nil && v != 0 {
+	if val, err := configStore.Get("weather_longitude"); err == nil && val != "" {
+		if v, err := strconv.ParseFloat(val, 64); err == nil && v != 0 {
 			lon = v
 		}
 	}
-	if envVal := os.Getenv("WEATHER_LOCATION"); envVal != "" {
-		location = envVal
+	if val, err := configStore.Get("weather_location"); err == nil && val != "" {
+		location = val
 	}
 	return
-}
-
-func saveWeatherConfig() {
-	data := fmt.Sprintf("WEATHER_LATITUDE=%s\nWEATHER_LONGITUDE=%s\nWEATHER_LOCATION=%s\n",
-		os.Getenv("WEATHER_LATITUDE"),
-		os.Getenv("WEATHER_LONGITUDE"),
-		os.Getenv("WEATHER_LOCATION"),
-	)
-	if err := os.WriteFile("data/weather.env", []byte(data), 0600); err != nil {
-		log.Printf("weather: failed to save config: %v", err)
-	}
 }
 
 func AdminLoginHandler() http.HandlerFunc {
@@ -341,4 +331,74 @@ func AdminPhotoPreviewHandler(photoService *services.PhotoService) http.HandlerF
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.Write(data)
 	}
+}
+
+func AdminRailPageHandler(configStore *glancedb.ConfigStore, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		crs, stationName, apiKey := loadRailConfig(configStore)
+
+		data := &pageData{
+			Title:       "Rail Settings",
+			CSRFToken:   csrfToken(r),
+			Version:     version,
+			StationCRS:  crs,
+			StationName: stationName,
+			RailApiKey:  apiKey,
+		}
+
+		errorMsg := r.URL.Query().Get("error")
+		messageMsg := r.URL.Query().Get("message")
+		if errorMsg != "" {
+			data.Error = errorMsg
+		}
+		if messageMsg != "" {
+			data.Message = messageMsg
+		}
+
+		renderWithContent(w, "rail-content", data)
+	}
+}
+
+func AdminRailUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("rail: failed to parse form: %v", err)
+		}
+		crs := strings.TrimSpace(r.FormValue("station_crs"))
+		stationName := r.FormValue("station_name")
+		apiKey := r.FormValue("api_key")
+
+		if crs != "" {
+			crs = strings.ToUpper(crs)
+			if len(crs) != 3 {
+				http.Redirect(w, r, "/admin/rail?error=CRS+code+must+be+exactly+3+characters", http.StatusSeeOther)
+				return
+			}
+			configStore.Set("rail_station_crs", crs)
+		}
+		if stationName != "" {
+			configStore.Set("rail_station_name", stationName)
+		}
+		if apiKey != "" {
+			configStore.Set("rail_api_key", apiKey)
+		}
+
+		http.Redirect(w, r, "/admin/rail?message=Rail+settings+updated", http.StatusSeeOther)
+	}
+}
+
+func loadRailConfig(configStore *glancedb.ConfigStore) (crs, stationName, apiKey string) {
+	crs = "MAN"
+	stationName = "Manchester Piccadilly"
+
+	if val, err := configStore.Get("rail_station_crs"); err == nil && val != "" {
+		crs = val
+	}
+	if val, err := configStore.Get("rail_station_name"); err == nil && val != "" {
+		stationName = val
+	}
+	if val, err := configStore.Get("rail_api_key"); err == nil && val != "" {
+		apiKey = val
+	}
+	return
 }

@@ -1,0 +1,42 @@
+{{define "rail-content"}}
+<div class="page-header">
+    <h2>Rail Departures Configuration</h2>
+</div>
+
+{{if .Message}}
+<div class="alert alert-success">{{.Message}}</div>
+{{end}}
+{{if .Error}}
+<div class="alert alert-error">{{.Error}}</div>
+{{end}}
+
+<div class="card">
+    <h3>Current Settings</h3>
+    <p><strong>Station:</strong> {{.StationName}} ({{.StationCRS}})</p>
+    {{if .RailApiKey}}
+    <p><strong>API Key:</strong> <code>{{printf "%.6s***" .RailApiKey}}</code></p>
+    {{else}}
+    <p><strong>API Key:</strong> <span style="color: var(--error);">Not set</span></p>
+    {{end}}
+</div>
+
+<form action="/admin/rail/update" method="POST" class="config-form">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <div class="form-group">
+        <label for="station_name">Station Name</label>
+        <input type="text" id="station_name" name="station_name" value="{{.StationName}}" required>
+    </div>
+    <div class="form-group">
+        <label for="station_crs">Station CRS Code</label>
+        <input type="text" id="station_crs" name="station_crs" value="{{.StationCRS}}" maxlength="3" style="text-transform: uppercase;" required>
+        <small>3-letter code, e.g. MAN for Manchester Piccadilly, EUS for London Euston. <a href="https://www.nationalrail.co.uk/stations/" target="_blank">Find codes</a></small>
+    </div>
+    <div class="form-group">
+        <label for="api_key">National Rail API Key</label>
+        <input type="password" id="api_key" name="api_key" value="" autocomplete="off" placeholder="{{if .RailApiKey}}API key is set (enter new value to change){{else}}Enter API key{{end}}">
+        <small>Register at <a href="https://realtime.nationalrail.co.uk/OpenLDBWSRegistration/" target="_blank">National Rail OpenLDBWS</a></small>
+    </div>
+
+    <button type="submit" class="btn">Save Rail Settings</button>
+</form>
+{{end}}

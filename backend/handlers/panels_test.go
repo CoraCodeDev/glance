@@ -66,7 +66,7 @@ func TestPanelsHandler_ReturnsJSON(t *testing.T) {
 }
 
 func TestWeatherPanelHandler(t *testing.T) {
-	ws := services.NewWeatherService()
+	ws := services.NewWeatherService(nil)
 	handler := WeatherPanelHandler(ws)
 
 	req := httptest.NewRequest("GET", "/api/panel/weather", nil)
