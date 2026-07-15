@@ -3,6 +3,7 @@
 
 import st7789
 from panels import Panel, TEXT_X
+from fonts import vga1_8x8, vga1_8x16
 import time
 import gc
 
@@ -20,6 +21,18 @@ class NowPlayingPanel(Panel):
         self._art_data = None
 
     def render(self):
+        self.skip = False
+
+        try:
+            from api import get_sonos
+            s = get_sonos()
+            if not s or not s.get("playing"):
+                self.skip = True
+                return
+        except Exception:
+            self.skip = True
+            return
+
         self._draw()
 
     def update(self):
@@ -33,10 +46,6 @@ class NowPlayingPanel(Panel):
         try:
             from api import get_sonos, download_album_art
             s = get_sonos()
-
-            if not s or not s.get("playing"):
-                self._show_stopped()
-                return
 
             title = s.get("title", "---")
             artist = s.get("artist", "---")
@@ -61,8 +70,8 @@ class NowPlayingPanel(Panel):
             if not self._art_data:
                 self._draw_placeholder_art()
 
-            font = st7789.fonts.vga1_8x16
-            small = st7789.fonts.vga1_8x8
+            font = vga1_8x16
+            small = vga1_8x8
 
             self.tft.text(font, title[:24], TEXT_X, self.TRACK_Y,
                           st7789.WHITE, st7789.BLACK)
@@ -77,10 +86,10 @@ class NowPlayingPanel(Panel):
             self._draw_progress(progress, duration)
 
         except Exception:
-            self._show_stopped()
+            self.skip = True
 
     def _show_stopped(self):
-        font = st7789.fonts.vga1_8x16
+        font = vga1_8x16
         muted = st7789.color565(160, 160, 160)
         self.tft.text(font, "Nothing playing", TEXT_X, 140, muted, st7789.BLACK)
 
@@ -93,7 +102,7 @@ class NowPlayingPanel(Panel):
         self.tft.rect(x, y, w, h, st7789.color565(80, 80, 80))
 
         note = "\x07"
-        font = st7789.fonts.vga1_8x8
+        font = vga1_8x8
 
     def _draw_progress(self, progress, duration):
         if duration <= 0:
@@ -113,7 +122,7 @@ class NowPlayingPanel(Panel):
         self.tft.fill_rect(bar_x, bar_y, filled, self.BAR_HEIGHT,
                            st7789.color565(108, 92, 231))
 
-        font = st7789.fonts.vga1_8x8
+        font = vga1_8x8
         time_str = "{:d}:{:02d} / {:d}:{:02d}".format(
             progress // 60, progress % 60,
             duration // 60, duration % 60,
