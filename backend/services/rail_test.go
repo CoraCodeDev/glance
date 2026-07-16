@@ -1,162 +1,117 @@
 package services
 
 import (
-	"encoding/xml"
 	"strings"
 	"testing"
 )
 
-func TestFormatRailTime(t *testing.T) {
-	tests := []struct {
-		Name     string
-		Input    string
-		Expected string
-	}{
-		{"valid time", "14:30", "14:30"},
-		{"single digit hour", "09:05", "09:05"},
-		{"blank", "", "--:--"},
-		{"empty symbols", "--:--", "--:--"},
-		{"spaces trimmed", " 10:45 ", "10:45"},
-		{"already formatted", "23:59", "23:59"},
-		{"plain string preserved", "Cancelled", "Cancelled"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.Name, func(t *testing.T) {
-			result, err := formatRailTime(tt.Input)
-			if err != nil {
-				t.Errorf("unexpected error: %v", err)
-			}
-			if result != tt.Expected {
-				t.Errorf("expected %q, got %q", tt.Expected, result)
-			}
-		})
-	}
-}
-
-func TestParseSOAP(t *testing.T) {
-	soapXML := `<?xml version="1.0" encoding="utf-8"?>
-<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
-  <soap:Body>
-    <GetDepartureBoardResponse xmlns="http://thalesgroup.com/RTTI/2017-10-01/ldb/">
-      <GetStationBoardResult>
-        <trainServices>
-          <locationName>Test Station</locationName>
-          <crs>TST</crs>
-          <service>
-            <std>10:30</std>
-            <etd>On time</etd>
-            <platform>1</platform>
-            <operator>AW</operator>
-            <serviceID>12345</serviceID>
-            <destination>
-              <locationName>Destination A</locationName>
-            </destination>
-          </service>
-          <service>
-            <std>10:45</std>
-            <etd>10:50</etd>
-            <platform>2</platform>
-            <operator>AW</operator>
-            <serviceID>12346</serviceID>
-            <destination>
-              <locationName>Destination B</locationName>
-            </destination>
-          </service>
-          <service>
-            <std>Cancelled</std>
-            <etd>Cancelled</etd>
-            <platform/>
-            <operator>AW</operator>
-            <serviceID>12347</serviceID>
-            <destination>
-              <locationName>Destination C</locationName>
-            </destination>
-          </service>
-        </trainServices>
-      </GetStationBoardResult>
-    </GetDepartureBoardResponse>
-  </soap:Body>
-</soap:Envelope>`
-
-	type serviceInfo struct {
-		STD        string `xml:"std"`
-		ETD        string `xml:"etd"`
-		Platform   string `xml:"platform"`
-		Operator   string `xml:"operator"`
-		ServiceID  string `xml:"serviceID"`
-		Destination struct {
-			LocationName string `xml:"locationName"`
-		} `xml:"destination"`
-	}
-	type boardInfo struct {
-		LocationName string        `xml:"locationName"`
-		CRS          string        `xml:"crs"`
-		Services     []serviceInfo `xml:"service"`
-	}
-
-	type responseInfo struct {
-		Board boardInfo `xml:"GetStationBoardResult>trainServices"`
-	}
-
-	var soapEnvelope struct {
-		XMLName xml.Name `xml:"Envelope"`
-		Body    struct {
-			Resp responseInfo `xml:"GetDepartureBoardResponse"`
-		} `xml:"Body"`
-	}
-
-	if err := xml.Unmarshal([]byte(soapXML), &soapEnvelope); err != nil {
-		t.Fatalf("failed to unmarshal test SOAP: %v", err)
-	}
-
-	board := soapEnvelope.Body.Resp.Board
-
-	if board.LocationName != "Test Station" {
-		t.Errorf("expected station 'Test Station', got %q", board.LocationName)
-	}
-	if board.CRS != "TST" {
-		t.Errorf("expected CRS 'TST', got %q", board.CRS)
-	}
-	if len(board.Services) != 3 {
-		t.Fatalf("expected 3 services, got %d", len(board.Services))
-	}
-
-	s1 := board.Services[0]
-	if s1.STD != "10:30" {
-		t.Errorf("service 1 STD: expected 10:30, got %s", s1.STD)
-	}
-	if s1.Destination.LocationName != "Destination A" {
-		t.Errorf("service 1 destination: expected Destination A, got %s", s1.Destination.LocationName)
-	}
-	if s1.Platform != "1" {
-		t.Errorf("service 1 platform: expected 1, got %s", s1.Platform)
-	}
-
-	s2 := board.Services[1]
-	if s2.ETD != "10:50" {
-		t.Errorf("service 2 ETD: expected 10:50, got %s", s2.ETD)
-	}
-
-
-	s3 := board.Services[2]
-	if s3.STD != "Cancelled" {
-		t.Errorf("service 3 STD: expected Cancelled, got %s", s3.STD)
-	}
-	if s3.Platform != "" {
-		t.Errorf("service 3 platform: expected empty, got %s", s3.Platform)
-	}
-}
-
-func TestRailServiceGetDepartures_NoAPIKey(t *testing.T) {
+func TestRailServiceGetDepartures_NoCredentials(t *testing.T) {
 	rs := &RailService{stationCRS: "MAN", stationName: "Manchester"}
 	data, err := rs.GetDepartures()
 	if err == nil {
-		t.Error("expected error when no API key configured")
+		t.Error("expected error when no credentials configured")
 	}
 	if data != nil {
-		t.Error("expected nil data when no API key")
+		t.Error("expected nil data when no credentials")
 	}
-	if err != nil && !strings.Contains(err.Error(), "rail_api_key") {
-		t.Errorf("expected error message to mention api key, got: %v", err)
+	if err != nil && !strings.Contains(err.Error(), "credentials") {
+		t.Errorf("expected error message to mention credentials, got: %v", err)
+	}
+}
+
+func TestParseLDBWSResponse(t *testing.T) {
+	rs := &RailService{stationName: "Manchester Piccadilly", stationCRS: "MAN"}
+
+	jsonBody := `{
+		"locationName": "Manchester Piccadilly",
+		"crs": "MAN",
+		"trainServices": [
+			{
+				"std": "10:30",
+				"etd": "On time",
+				"platform": "1",
+				"operator": "Northern",
+				"serviceID": "ABC123",
+				"isCancelled": false,
+				"destination": [{"locationName": "Liverpool Lime Street"}]
+			},
+			{
+				"std": "10:45",
+				"etd": "10:50",
+				"platform": "2",
+				"operator": "Avanti West Coast",
+				"serviceID": "XYZ789",
+				"isCancelled": false,
+				"destination": [{"locationName": "London Euston"}]
+			},
+			{
+				"std": "11:00",
+				"etd": "Cancelled",
+				"platform": "3",
+				"operator": "TransPennine Express",
+				"serviceID": "DEF456",
+				"isCancelled": true,
+				"destination": [{"locationName": "York"}]
+			}
+		]
+	}`
+
+	data, err := rs.parseResponse([]byte(jsonBody))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if data.StationName != "Manchester Piccadilly" {
+		t.Errorf("expected station 'Manchester Piccadilly', got %q", data.StationName)
+	}
+
+	if len(data.Departures) != 3 {
+		t.Fatalf("expected 3 departures, got %d", len(data.Departures))
+	}
+
+	d1 := data.Departures[0]
+	if d1.Status != "On time" {
+		t.Errorf("departure 1: expected 'On time', got %q", d1.Status)
+	}
+	if d1.Platform != "1" {
+		t.Errorf("departure 1: expected platform 1, got %q", d1.Platform)
+	}
+	if d1.Destination != "Liverpool Lime Street" {
+		t.Errorf("departure 1: expected 'Liverpool Lime Street', got %q", d1.Destination)
+	}
+
+	d2 := data.Departures[1]
+	if d2.Status != "Delayed" {
+		t.Errorf("departure 2: expected 'Delayed', got %q", d2.Status)
+	}
+	if d2.Expected != "10:50" {
+		t.Errorf("departure 2: expected etd '10:50', got %q", d2.Expected)
+	}
+
+	d3 := data.Departures[2]
+	if d3.Status != "Cancelled" {
+		t.Errorf("departure 3: expected 'Cancelled', got %q", d3.Status)
+	}
+	if d3.Expected != "--:--" {
+		t.Errorf("departure 3: expected '--:--', got %q", d3.Expected)
+	}
+}
+
+func TestParseLDBWSResponse_Empty(t *testing.T) {
+	rs := &RailService{stationName: "Empty Station", stationCRS: "EMP"}
+
+	jsonBody := `{
+		"locationName": "Empty Station",
+		"crs": "EMP",
+		"trainServices": []
+	}`
+
+	data, err := rs.parseResponse([]byte(jsonBody))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(data.Departures) != 0 {
+		t.Errorf("expected 0 departures, got %d", len(data.Departures))
 	}
 }

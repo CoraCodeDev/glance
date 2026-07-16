@@ -44,7 +44,8 @@ glance/
 │   │   ├── photo.py
 │   │   ├── nowplaying.py
 │   │   ├── clock.py
-│   │   └── status.py
+│   │   ├── status.py
+│   │   └── kilocode.py
 │   ├── fonts/               # Frozen fonts (vga1_8x8, vga1_bold_16x32, etc.)
 │   └── config.example.py    # WiFi + API key template (gitignored)
 ├── plans/                   # Local-only design docs (gitignored)
@@ -111,6 +112,12 @@ glance/
    - No API call — uses `network` + `gc` + `machine`
    - Displays: IP address, WiFi signal (RSSI), uptime, free memory
 
+7. **Kilocode Balance** (`type: kilocode`)
+   - Calls `GET /api/panel/kilocode`
+   - Response: `{balance, currency, last_updated}`
+   - Backend runs `kilocode` CLI (or queries API) to fetch credit balance
+   - Displays balance value + label on screen
+
 ### Polling Behaviour
 
 | Event | Action |
@@ -152,6 +159,7 @@ All requests include `X-API-Key: <key>` header. Key configured in `config.py` (g
 | GET | `/api/panel/weather` | `{temp, condition, icon_code, high, low}` |
 | GET | `/api/panel/photo` | JPG binary (or redirect to file) |
 | GET | `/api/panel/sonos` | `{playing, title, artist, album, progress, duration, album_art_changed, album_art_url}` |
+| GET | `/api/panel/kilocode` | `{balance, currency, last_updated}` |
 | GET | `/api/version` | `{ui_version, server_version}` |
 
 #### Admin-facing
@@ -199,6 +207,13 @@ Served directly as binary from disk when ESP32 requests `/api/panel/photo`.
 - Downloads album art from `AlbumArtURI`, converts to baseline JFIF, stores temporarily
 - Reports `album_art_changed: true` when `AlbumArtURI` differs from last poll
 - All UPnP communication on port 1400, local network only
+
+### Kilocode Balance Service
+
+- Invokes Kilocode CLI to retrieve current credit balance
+- Caches result (e.g., 5-minute TTL) to avoid excessive CLI calls
+- Parses output to extract `balance`, `currency`, and `last_updated`
+- If available, uses a Kilocode API/direct integration instead of CLI parsing
 
 ### Docker Compose
 
@@ -280,3 +295,16 @@ volumes:
 12. **Integration test** — full flow: ESP32 boots → splash → carousel cycles all panels
 13. **CI/CD** — GitHub Actions: test, lint, build, version tagging
 14. **Docs** — README, AGENTS.md, config templates
+
+## ESP32 WiFi Connection Troubleshooting
+
+**Problem**: ESP32 sees SSID in scan but fails to connect with status 1001 (STAT_NO_AP_FOUND). 
+WiFi stack gets into a bad state after repeated failed connection attempts.
+
+**Fix applied**:
+1. Scan-first, cache BSSID — connect with `wlan.connect(ssid, password, bssid=mac)`
+2. Power cycle between retries — `wlan.active(False)`, wait 3s, `wlan.active(True)`, wait 5s
+3. On-screen feedback — shows scan, found SSID with channel+RSSI, attempt count, error codes
+4. DHCP settle — wait 2s after connect before NTP sync
+5. NTP retry — 3 attempts with 1s delay between
+

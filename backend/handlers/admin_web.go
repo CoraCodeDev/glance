@@ -31,9 +31,10 @@ type pageData struct {
 	Location   string
 	Latitude   float64
 	Longitude  float64
-	StationName string
-	StationCRS  string
-	RailApiKey  string
+	StationName  string
+	StationCRS   string
+	RailUsername  string
+	RailPassword  string
 	Error      string
 	Message    string
 	PhotoCount int
@@ -335,15 +336,16 @@ func AdminPhotoPreviewHandler(photoService *services.PhotoService) http.HandlerF
 
 func AdminRailPageHandler(configStore *glancedb.ConfigStore, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		crs, stationName, apiKey := loadRailConfig(configStore)
+		crs, stationName, username, password := loadRailConfig(configStore)
 
 		data := &pageData{
-			Title:       "Rail Settings",
-			CSRFToken:   csrfToken(r),
-			Version:     version,
-			StationCRS:  crs,
-			StationName: stationName,
-			RailApiKey:  apiKey,
+			Title:        "Rail Settings",
+			CSRFToken:    csrfToken(r),
+			Version:      version,
+			StationCRS:   crs,
+			StationName:  stationName,
+			RailUsername:  username,
+			RailPassword:  password,
 		}
 
 		errorMsg := r.URL.Query().Get("error")
@@ -366,7 +368,8 @@ func AdminRailUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc 
 		}
 		crs := strings.TrimSpace(r.FormValue("station_crs"))
 		stationName := r.FormValue("station_name")
-		apiKey := r.FormValue("api_key")
+		username := r.FormValue("rail_username")
+		password := r.FormValue("rail_password")
 
 		if crs != "" {
 			crs = strings.ToUpper(crs)
@@ -379,15 +382,18 @@ func AdminRailUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc 
 		if stationName != "" {
 			configStore.Set("rail_station_name", stationName)
 		}
-		if apiKey != "" {
-			configStore.Set("rail_api_key", apiKey)
+		if username != "" {
+			configStore.Set("rail_username", username)
+		}
+		if password != "" {
+			configStore.Set("rail_password", password)
 		}
 
 		http.Redirect(w, r, "/admin/rail?message=Rail+settings+updated", http.StatusSeeOther)
 	}
 }
 
-func loadRailConfig(configStore *glancedb.ConfigStore) (crs, stationName, apiKey string) {
+func loadRailConfig(configStore *glancedb.ConfigStore) (crs, stationName, username, password string) {
 	crs = "MAN"
 	stationName = "Manchester Piccadilly"
 
@@ -397,8 +403,11 @@ func loadRailConfig(configStore *glancedb.ConfigStore) (crs, stationName, apiKey
 	if val, err := configStore.Get("rail_station_name"); err == nil && val != "" {
 		stationName = val
 	}
-	if val, err := configStore.Get("rail_api_key"); err == nil && val != "" {
-		apiKey = val
+	if val, err := configStore.Get("rail_username"); err == nil && val != "" {
+		username = val
+	}
+	if val, err := configStore.Get("rail_password"); err == nil && val != "" {
+		password = val
 	}
 	return
 }

@@ -13,11 +13,12 @@
 <div class="card">
     <h3>Current Settings</h3>
     <p><strong>Station:</strong> {{.StationName}} ({{.StationCRS}})</p>
-    {{if .RailApiKey}}
-    <p><strong>API Key:</strong> <code>{{printf "%.6s***" .RailApiKey}}</code></p>
+    {{if .RailUsername}}
+    <p><strong>LDBWS Account:</strong> {{.RailUsername}}{{if .RailPassword}} (password set){{else}} <span style="color: var(--error);">Password not set</span>{{end}}</p>
     {{else}}
-    <p><strong>API Key:</strong> <span style="color: var(--error);">Not set</span></p>
+    <p><strong>LDBWS Account:</strong> <span style="color: var(--error);">Not configured</span></p>
     {{end}}
+    <p style="font-size: 0.85em; color: var(--dim);">Uses National Rail LDBWS JSON API. Requires credentials from the <a href="https://raildata.org.uk/" target="_blank">Rail Data Marketplace</a>.</p>
 </div>
 
 <form action="/admin/rail/update" method="POST" class="config-form">
@@ -32,9 +33,13 @@
         <small>3-letter code, e.g. MAN for Manchester Piccadilly, EUS for London Euston. <a href="https://www.nationalrail.co.uk/stations/" target="_blank">Find codes</a></small>
     </div>
     <div class="form-group">
-        <label for="api_key">National Rail API Key</label>
-        <input type="password" id="api_key" name="api_key" value="" autocomplete="off" placeholder="{{if .RailApiKey}}API key is set (enter new value to change){{else}}Enter API key{{end}}">
-        <small>Register at <a href="https://realtime.nationalrail.co.uk/OpenLDBWSRegistration/" target="_blank">National Rail OpenLDBWS</a></small>
+        <label for="rail_username">LDBWS Username</label>
+        <input type="text" id="rail_username" name="rail_username" value="{{.RailUsername}}" autocomplete="off" placeholder="{{if .RailUsername}}Username is set{{else}}Enter username from RDM{{end}}">
+        <small>From Rail Data Marketplace &gt; Darwin LDB Webservice subscription</small>
+    </div>
+    <div class="form-group">
+        <label for="rail_password">LDBWS Password</label>
+        <input type="password" id="rail_password" name="rail_password" value="" autocomplete="off" placeholder="{{if .RailPassword}}Password is set (enter new value to change){{else}}Enter password from RDM{{end}}">
     </div>
 
     <button type="submit" class="btn">Save Rail Settings</button>

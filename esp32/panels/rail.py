@@ -48,6 +48,8 @@ class RailPanel(Panel):
         dim = st7789.color565(160, 160, 160)
         muted = st7789.color565(130, 130, 130)
         white = st7789.WHITE
+        amber = st7789.color565(255, 191, 0)
+        red = st7789.color565(225, 112, 85)
 
         font_h = vga1_8x16
         font_s = vga1_8x8
@@ -59,8 +61,8 @@ class RailPanel(Panel):
             self.tft.text(font_h, "No departures", TEXT_X, 60, dim, st7789.BLACK)
             return
 
-        max_show = 6
-        y = 38
+        max_show = 5
+        y = 36
         shown = 0
 
         for dep in deps:
@@ -74,29 +76,35 @@ class RailPanel(Panel):
             status = dep.get("status", "On time")
 
             color = white
+            status_color = white
             if status == "Cancelled":
-                color = st7789.color565(225, 112, 85)
+                color = red
+                status_color = red
             elif status == "Delayed":
-                color = st7789.color565(255, 150, 0)
+                color = amber
+
+            plat_str = ""
+            if platform != "-":
+                plat_str = "  Pl." + platform
 
             time_str = scheduled
-            if expected != scheduled and status != "On time":
-                time_str = expected
+            is_delayed = expected != scheduled and status != "On time" and status != "Cancelled"
 
-            self.tft.text(font_s, time_str, TEXT_X, y, color, st7789.BLACK)
+            self.tft.text(font_h, time_str + "  " + dest[:16], TEXT_X, y, color, st7789.BLACK)
 
-            plat_color = muted
-            if platform != "-":
-                plat_color = white
-            self.tft.text(font_s, "P" + platform, TEXT_X + 42, y, plat_color, st7789.BLACK)
-
-            self.tft.text(font_s, dest[:22], TEXT_X + 80, y, dim, st7789.BLACK)
-
-            if status != "On time":
-                y += 12
-                self.tft.text(font_s, status, TEXT_X, y, color, st7789.BLACK)
-                y += 22
+            if status == "On time":
+                self.tft.text(font_s, "On time" + plat_str, TEXT_X, y + 18, muted, st7789.BLACK)
+            elif is_delayed:
+                self.tft.text(font_s, "Exp. " + expected + plat_str, TEXT_X, y + 18, amber, st7789.BLACK)
+            elif status == "Cancelled":
+                self.tft.text(font_s, "Cancelled" + plat_str, TEXT_X, y + 18, red, st7789.BLACK)
             else:
-                y += 24
+                self.tft.text(font_s, status + plat_str, TEXT_X, y + 18, amber, st7789.BLACK)
 
+            if shown < max_show - 1:
+                y += 17
+                self.tft.hline(TEXT_X, y, 220, st7789.color565(40, 40, 40))
+                y += 3
+
+            y += 17
             shown += 1

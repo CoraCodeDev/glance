@@ -1,13 +1,11 @@
 package services
 
 import (
-	"encoding/xml"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -31,7 +29,8 @@ type RailData struct {
 type RailService struct {
 	client      *http.Client
 	configStore *glancedb.ConfigStore
-	apiKey      string
+	username    string
+	password    string
 	stationCRS  string
 	stationName string
 
@@ -46,27 +45,18 @@ func NewRailService(configStore *glancedb.ConfigStore) *RailService {
 
 	stationCRS := configVal(configStore, "rail_station_crs", "MAN")
 	stationName := configVal(configStore, "rail_station_name", "Manchester Piccadilly")
-	apiKey, _ := configStore.Get("rail_api_key")
+	username, _ := configStore.Get("rail_username")
+	password, _ := configStore.Get("rail_password")
 
 	return &RailService{
 		client:      &http.Client{Timeout: 10 * time.Second},
 		configStore: configStore,
-		apiKey:      apiKey,
+		username:    username,
+		password:    password,
 		stationCRS:  stationCRS,
 		stationName: stationName,
 		ttl:         ttl,
 	}
-}
-
-func configVal(store *glancedb.ConfigStore, key, fallback string) string {
-	if store == nil {
-		return fallback
-	}
-	val, err := store.Get(key)
-	if err != nil || val == "" {
-		return fallback
-	}
-	return val
 }
 
 func (r *RailService) GetDepartures() (*RailData, error) {
@@ -99,35 +89,22 @@ func (r *RailService) GetDepartures() (*RailData, error) {
 }
 
 func (r *RailService) fetch() (*RailData, error) {
-	if r.apiKey == "" {
-		return nil, fmt.Errorf("rail_api_key not configured")
+	if r.username == "" {
+		return nil, fmt.Errorf("rail credentials not configured")
 	}
 
-	soapBody := fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
-<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
- xmlns:ldb="http://thalesgroup.com/RTTI/2017-10-01/ldb/"
- xmlns:typ="http://thalesgroup.com/RTTI/2017-10-01/ldb/types">
-  <soap:Header>
-    <typ:AccessToken>
-      <typ:TokenValue>%s</typ:TokenValue>
-    </typ:AccessToken>
-  </soap:Header>
-  <soap:Body>
-    <ldb:GetDepartureBoardRequest>
-      <ldb:crs>%s</ldb:crs>
-      <ldb:numRows>5</ldb:numRows>
-    </ldb:GetDepartureBoardRequest>
-  </soap:Body>
-</soap:Envelope>`, r.apiKey, r.stationCRS)
+	url := fmt.Sprintf(
+		"https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120/GetDepartureBoard/%s?numRows=5",
+		r.stationCRS,
+	)
 
-	url := "https://lite.realtime.nationalrail.co.uk/OpenLDBWS/ldb11.asmx"
-
-	req, err := http.NewRequest("POST", url, strings.NewReader(soapBody))
+	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("rail request failed: %w", err)
 	}
-	req.Header.Set("Content-Type", "text/xml; charset=utf-8")
-	req.Header.Set("SOAPAction", "http://thalesgroup.com/RTTI/2017-10-01/ldb/GetDepartureBoard")
+
+	req.Header.Set("x-apikey", r.username)
+	req.Header.Set("Accept", "application/json")
 
 	resp, err := r.client.Do(req)
 	if err != nil {
@@ -144,39 +121,29 @@ func (r *RailService) fetch() (*RailData, error) {
 		return nil, fmt.Errorf("rail API returned status %d: %s", resp.StatusCode, string(body))
 	}
 
-	return r.parseSOAP(body)
+	return r.parseResponse(body)
 }
 
-func (r *RailService) parseSOAP(body []byte) (*RailData, error) {
-	var soapEnvelope struct {
-		XMLName xml.Name `xml:"Envelope"`
-		Body    struct {
-			GetDepartureBoardResponse struct {
-				DepartureBoard struct {
-					LocationName string `xml:"locationName"`
-					CRS          string `xml:"crs"`
-					TrainServices struct {
-						Services []struct {
-							STD        string `xml:"std"`
-							ETD        string `xml:"etd"`
-							Platform   string `xml:"platform"`
-							Operator   string `xml:"operator"`
-							ServiceID  string `xml:"serviceID"`
-							Destination struct {
-								LocationName string `xml:"locationName"`
-							} `xml:"destination"`
-						} `xml:"service"`
-					} `xml:"trainServices"`
-				} `xml:"GetStationBoardResult>trainServices"`
-			} `xml:"GetDepartureBoardResponse"`
-		} `xml:"Body"`
+func (r *RailService) parseResponse(body []byte) (*RailData, error) {
+	var board struct {
+		LocationName string `json:"locationName"`
+		CRS          string `json:"crs"`
+		TrainServices []struct {
+			STD      string `json:"std"`
+			ETD      string `json:"etd"`
+			Platform string `json:"platform"`
+			Operator string `json:"operator"`
+			ServiceID string `json:"serviceID"`
+			IsCancelled bool `json:"isCancelled"`
+			Destination []struct {
+				LocationName string `json:"locationName"`
+			} `json:"destination"`
+		} `json:"trainServices"`
 	}
 
-	if err := xml.Unmarshal(body, &soapEnvelope); err != nil {
-		return nil, fmt.Errorf("rail XML parse failed: %w", err)
+	if err := json.Unmarshal(body, &board); err != nil {
+		return nil, fmt.Errorf("rail JSON parse failed: %w", err)
 	}
-
-	board := soapEnvelope.Body.GetDepartureBoardResponse.DepartureBoard
 
 	stationName := board.LocationName
 	if stationName == "" {
@@ -184,36 +151,31 @@ func (r *RailService) parseSOAP(body []byte) (*RailData, error) {
 	}
 
 	departures := make([]Departure, 0)
-	for _, svc := range board.TrainServices.Services {
+	for _, svc := range board.TrainServices {
 		if svc.STD == "" {
 			continue
 		}
 
-		dest := svc.Destination.LocationName
+		dest := ""
+		if len(svc.Destination) > 0 {
+			dest = svc.Destination[0].LocationName
+		}
 		if dest == "" {
 			continue
 		}
 
 		status := "On time"
 		expected := svc.STD
-		if svc.ETD != "" && svc.ETD != "On time" {
+
+		if svc.IsCancelled {
+			status = "Cancelled"
+			expected = "--:--"
+		} else if svc.ETD != "" && svc.ETD != "On time" {
 			status = "Delayed"
 			expected = svc.ETD
 		} else if svc.ETD != "" && svc.ETD == "On time" {
 			expected = svc.STD
 		}
-
-		if svc.STD == "Cancelled" || svc.ETD == "Cancelled" {
-			status = "Cancelled"
-			expected = "--:--"
-		}
-
-		scheduled, err := formatRailTime(svc.STD)
-		if err != nil {
-			continue
-		}
-
-		expectedDisp, _ := formatRailTime(expected)
 
 		platform := svc.Platform
 		if platform == "" {
@@ -223,8 +185,8 @@ func (r *RailService) parseSOAP(body []byte) (*RailData, error) {
 		departures = append(departures, Departure{
 			Service:     svc.ServiceID,
 			Destination: dest,
-			Scheduled:   scheduled,
-			Expected:    expectedDisp,
+			Scheduled:   svc.STD,
+			Expected:    expected,
 			Platform:    platform,
 			Status:      status,
 		})
@@ -245,27 +207,4 @@ func (r *RailService) parseSOAP(body []byte) (*RailData, error) {
 		StationName: stationName,
 		Departures:  departures,
 	}, nil
-}
-
-func formatRailTime(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "--:--" {
-		return "--:--", nil
-	}
-
-	parts := strings.Split(raw, ":")
-	if len(parts) != 2 {
-		return raw, nil
-	}
-
-	hour, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return raw, nil
-	}
-	minute, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return raw, nil
-	}
-
-	return fmt.Sprintf("%02d:%02d", hour, minute), nil
 }
