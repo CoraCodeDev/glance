@@ -9,9 +9,45 @@ import socket
 import config
 
 try:
-    socket.setdefaulttimeout(5)
+    socket.setdefaulttimeout(3)
 except Exception:
     pass
+
+_prefetch_cache = {}
+
+
+def prefetch_panel(panel_type):
+    """Fetch panel data in advance and cache it for the next render."""
+    if panel_type in ("clock", "status"):
+        return
+
+    try:
+        if panel_type == "weather":
+            data = _request("GET", "/api/panel/weather")
+        elif panel_type == "photo":
+            data = _photo_raw()
+        elif panel_type == "sonos":
+            data = _request("GET", "/api/panel/sonos")
+        elif panel_type == "nowplaying":
+            data = _request("GET", "/api/panel/sonos")
+        elif panel_type == "rail":
+            data = _request("GET", "/api/panel/rail")
+        elif panel_type == "calendar":
+            data = _request("GET", "/api/panel/calendar")
+        else:
+            return
+
+        if data is not None:
+            _prefetch_cache[panel_type] = data
+    except Exception:
+        pass
+
+
+def _pop_prefetch(panel_type):
+    """Return cached data for a panel type and clear it."""
+    data = _prefetch_cache.get(panel_type)
+    _prefetch_cache.pop(panel_type, None)
+    return data
 
 
 def _request(method, path):
@@ -44,10 +80,20 @@ def get_panels():
 
 
 def get_weather():
+    cached = _pop_prefetch("weather")
+    if cached is not None:
+        return cached
     return _request("GET", "/api/panel/weather")
 
 
 def get_photo():
+    cached = _pop_prefetch("photo")
+    if cached is not None:
+        return cached
+    return _photo_raw()
+
+
+def _photo_raw():
     url = config.API_HOST + "/api/panel/photo"
     headers = {"X-API-Key": config.API_KEY}
 
@@ -67,11 +113,24 @@ def get_photo():
 
 
 def get_sonos():
+    cached = _pop_prefetch("sonos")
+    if cached is not None:
+        return cached
     return _request("GET", "/api/panel/sonos")
 
 
 def get_rail():
+    cached = _pop_prefetch("rail")
+    if cached is not None:
+        return cached
     return _request("GET", "/api/panel/rail")
+
+
+def get_calendar():
+    cached = _pop_prefetch("calendar")
+    if cached is not None:
+        return cached
+    return _request("GET", "/api/panel/calendar")
 
 
 def download_album_art(art_url):

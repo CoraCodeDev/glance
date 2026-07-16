@@ -18,5 +18,6 @@ func init() {
 		"panels.html",
 		"weather.html",
 		"rail.html",
+		"calendar.html",
 	))
 }

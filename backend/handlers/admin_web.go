@@ -31,9 +31,12 @@ type pageData struct {
 	Location   string
 	Latitude   float64
 	Longitude  float64
-	StationName string
-	StationCRS  string
-	RailApiKey  string
+	StationName  string
+	StationCRS   string
+	RailUsername  string
+	RailPassword  string
+	CalendarICSURL string
+	CalendarName   string
 	Error      string
 	Message    string
 	PhotoCount int
@@ -62,12 +65,68 @@ func renderWithContent(w http.ResponseWriter, contentName string, data *pageData
 		http.Error(w, "template error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	data.Content = template.HTML(buf.String())
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := tmpl.All.ExecuteTemplate(w, "layout.html", data); err != nil {
-		http.Error(w, "template error: "+err.Error(), http.StatusInternalServerError)
+	data.Content = template.HTML(buf.String())
+	if err := tmpl.All.Execute(w, data); err != nil {
+		log.Printf("layout render error: %v", err)
 	}
+}
+
+func AdminCalendarPageHandler(configStore *glancedb.ConfigStore, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		icsURL, name := loadCalendarConfig(configStore)
+
+		data := &pageData{
+			Title:           "Calendar Settings",
+			CSRFToken:       csrfToken(r),
+			Version:         version,
+			CalendarICSURL:  icsURL,
+			CalendarName:    name,
+		}
+
+		errorMsg := r.URL.Query().Get("error")
+		messageMsg := r.URL.Query().Get("message")
+		if errorMsg != "" {
+			data.Error = errorMsg
+		}
+		if messageMsg != "" {
+			data.Message = messageMsg
+		}
+
+		renderWithContent(w, "calendar-content", data)
+	}
+}
+
+func AdminCalendarUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("calendar: failed to parse form: %v", err)
+		}
+		icsURL := r.FormValue("ics_url")
+		name := r.FormValue("calendar_name")
+
+		if icsURL != "" {
+			configStore.Set("calendar_ics_url", icsURL)
+		}
+		if name != "" {
+			configStore.Set("calendar_name", name)
+		}
+
+		http.Redirect(w, r, "/admin/calendar?message=Calendar+settings+updated", http.StatusSeeOther)
+	}
+}
+
+func loadCalendarConfig(configStore *glancedb.ConfigStore) (icsURL, name string) {
+	if val, err := configStore.Get("calendar_ics_url"); err == nil && val != "" {
+		icsURL = val
+	}
+	if val, err := configStore.Get("calendar_name"); err == nil && val != "" {
+		name = val
+	}
+	if name == "" {
+		name = "Calendar"
+	}
+	return
 }
 
 func AdminDashboardHandler(db *sqlx.DB, version string) http.HandlerFunc {
@@ -335,15 +394,16 @@ func AdminPhotoPreviewHandler(photoService *services.PhotoService) http.HandlerF
 
 func AdminRailPageHandler(configStore *glancedb.ConfigStore, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		crs, stationName, apiKey := loadRailConfig(configStore)
+		crs, stationName, username, password := loadRailConfig(configStore)
 
 		data := &pageData{
-			Title:       "Rail Settings",
-			CSRFToken:   csrfToken(r),
-			Version:     version,
-			StationCRS:  crs,
-			StationName: stationName,
-			RailApiKey:  apiKey,
+			Title:        "Rail Settings",
+			CSRFToken:    csrfToken(r),
+			Version:      version,
+			StationCRS:   crs,
+			StationName:  stationName,
+			RailUsername:  username,
+			RailPassword:  password,
 		}
 
 		errorMsg := r.URL.Query().Get("error")
@@ -366,7 +426,8 @@ func AdminRailUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc 
 		}
 		crs := strings.TrimSpace(r.FormValue("station_crs"))
 		stationName := r.FormValue("station_name")
-		apiKey := r.FormValue("api_key")
+		username := r.FormValue("rail_username")
+		password := r.FormValue("rail_password")
 
 		if crs != "" {
 			crs = strings.ToUpper(crs)
@@ -379,15 +440,18 @@ func AdminRailUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc 
 		if stationName != "" {
 			configStore.Set("rail_station_name", stationName)
 		}
-		if apiKey != "" {
-			configStore.Set("rail_api_key", apiKey)
+		if username != "" {
+			configStore.Set("rail_username", username)
+		}
+		if password != "" {
+			configStore.Set("rail_password", password)
 		}
 
 		http.Redirect(w, r, "/admin/rail?message=Rail+settings+updated", http.StatusSeeOther)
 	}
 }
 
-func loadRailConfig(configStore *glancedb.ConfigStore) (crs, stationName, apiKey string) {
+func loadRailConfig(configStore *glancedb.ConfigStore) (crs, stationName, username, password string) {
 	crs = "MAN"
 	stationName = "Manchester Piccadilly"
 
@@ -397,8 +461,11 @@ func loadRailConfig(configStore *glancedb.ConfigStore) (crs, stationName, apiKey
 	if val, err := configStore.Get("rail_station_name"); err == nil && val != "" {
 		stationName = val
 	}
-	if val, err := configStore.Get("rail_api_key"); err == nil && val != "" {
-		apiKey = val
+	if val, err := configStore.Get("rail_username"); err == nil && val != "" {
+		username = val
+	}
+	if val, err := configStore.Get("rail_password"); err == nil && val != "" {
+		password = val
 	}
 	return
 }
