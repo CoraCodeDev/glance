@@ -55,6 +55,7 @@ func main() {
 	}
 	sonosService := services.NewSonosService()
 	railService := services.NewRailService(configStore)
+	calendarService := services.NewCalendarService(configStore)
 
 	r.Get("/health", handlers.HealthHandler(db))
 
@@ -66,6 +67,7 @@ func main() {
 		r.Get("/panel/photo", handlers.PhotoPanelHandler(photoService))
 		r.Get("/panel/sonos", handlers.SonosPanelHandler(sonosService))
 		r.Get("/panel/rail", handlers.RailPanelHandler(railService))
+		r.Get("/panel/calendar", handlers.CalendarPanelHandler(calendarService))
 		r.Get("/sonos/art/{id}", handlers.SonosArtHandler(sonosService))
 	})
 
@@ -78,6 +80,7 @@ func main() {
 		r.Get("/panels", handlers.AdminPanelsPageHandler(db, Version))
 		r.Get("/weather", handlers.AdminWeatherPageHandler(configStore, Version))
 		r.Get("/rail", handlers.AdminRailPageHandler(configStore, Version))
+		r.Get("/calendar", handlers.AdminCalendarPageHandler(configStore, Version))
 		r.Get("/photo/{id}", handlers.AdminPhotoPreviewHandler(photoService))
 
 		r.Post("/photos/upload", handlers.AdminPhotosUploadWebHandler(photoService))
@@ -87,6 +90,7 @@ func main() {
 		r.Post("/panels/update", handlers.AdminPanelsUpdateHandler(db))
 		r.Post("/weather/update", handlers.AdminWeatherUpdateHandler(configStore))
 		r.Post("/rail/update", handlers.AdminRailUpdateHandler(configStore))
+		r.Post("/calendar/update", handlers.AdminCalendarUpdateHandler(configStore))
 	})
 
 	r.Route("/admin/api", func(r chi.Router) {

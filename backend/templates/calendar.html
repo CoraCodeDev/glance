@@ -1,0 +1,38 @@
+{{define "calendar-content"}}
+<div class="page-header">
+    <h2>Calendar Configuration</h2>
+</div>
+
+{{if .Message}}
+<div class="alert alert-success">{{.Message}}</div>
+{{end}}
+{{if .Error}}
+<div class="alert alert-error">{{.Error}}</div>
+{{end}}
+
+<div class="card">
+    <h3>Current Settings</h3>
+    <p><strong>Name:</strong> {{.CalendarName}}</p>
+    {{if .CalendarICSURL}}
+    <p><strong>ICS URL:</strong> <code>{{.CalendarICSURL}}</code></p>
+    {{else}}
+    <p><strong>ICS URL:</strong> <span style="color: var(--error);">Not configured</span></p>
+    {{end}}
+    <p style="font-size: 0.85em; color: var(--dim);">Uses Google Calendar's private ICS feed. No OAuth required.</p>
+</div>
+
+<form action="/admin/calendar/update" method="POST" class="config-form">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <div class="form-group">
+        <label for="calendar_name">Calendar Display Name</label>
+        <input type="text" id="calendar_name" name="calendar_name" value="{{.CalendarName}}" required>
+    </div>
+    <div class="form-group">
+        <label for="ics_url">ICS Feed URL</label>
+        <input type="text" id="ics_url" name="ics_url" value="{{.CalendarICSURL}}" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics">
+        <small>Get this from Google Calendar &gt; Settings &gt; Integrate calendar &gt; Secret address in iCal format</small>
+    </div>
+
+    <button type="submit" class="btn">Save Calendar Settings</button>
+</form>
+{{end}}

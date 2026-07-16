@@ -194,3 +194,28 @@ func RailPanelHandler(railService *services.RailService) http.HandlerFunc {
 		})
 	}
 }
+
+func CalendarPanelHandler(calendarService *services.CalendarService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		data, err := calendarService.GetEvents()
+		if err != nil {
+			log.Printf("calendar: GetEvents error: %v", err)
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"name":       "unavailable",
+				"events":     []services.CalendarEvent{},
+				"configured": false,
+			})
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"name":       data.Name,
+			"events":     data.Events,
+			"configured": true,
+		})
+	}
+}
