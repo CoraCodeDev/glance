@@ -29,6 +29,10 @@ class StatusPanel(Panel):
         purple = st7789.color565(108, 92, 231)
         muted = st7789.color565(160, 160, 160)
         dim = st7789.color565(130, 130, 130)
+        green = st7789.color565(0, 184, 148)
+        orange = st7789.color565(255, 150, 0)
+        red = st7789.color565(225, 112, 85)
+        white = st7789.WHITE
 
         self.tft.text(vga2_16x32, "GLANCE", 30, 30, purple, st7789.BLACK)
         self.tft.text(vga1_8x16, "by CoraCode", 90, 70, dim, st7789.BLACK)
@@ -42,24 +46,34 @@ class StatusPanel(Panel):
         except Exception:
             ssid = "Unknown"
 
-        self.tft.text(font, ssid, TEXT_X, y, st7789.WHITE, st7789.BLACK)
-        y += 25
+        connected = self.wlan.isconnected() if self.wlan else False
+        if connected:
+            ip = self.wlan.ifconfig()[0]
+            rssi = self.wlan.status("rssi")
+            bars = self._rssi_bars(rssi)
 
-        ip = self.wlan.ifconfig()[0] if self.wlan else "---"
-        self.tft.text(font, "IP  " + ip, TEXT_X, y, muted, st7789.BLACK)
-        y += 25
+            self.tft.text(font, ssid, TEXT_X, y, white, st7789.BLACK)
+            y += 22
+            self.tft.text(font, "WiFi " + bars, TEXT_X, y, green, st7789.BLACK)
+            y += 22
+            self.tft.text(font, "IP  " + ip, TEXT_X, y, muted, st7789.BLACK)
+            y += 22
+            self.tft.text(font, "Sig " + str(rssi) + "dBm", TEXT_X, y, muted, st7789.BLACK)
+        else:
+            self.tft.text(font, ssid, TEXT_X, y, white, st7789.BLACK)
+            y += 22
+            self.tft.text(font, "WiFi disconnected", TEXT_X, y, red, st7789.BLACK)
+            y += 22
+            self.tft.text(font, "Retrying 30s...", TEXT_X, y, orange, st7789.BLACK)
 
-        rssi = self.wlan.status("rssi") if self.wlan else 0
-        bars = self._rssi_bars(rssi)
-        self.tft.text(font, "Sig " + bars + " " + str(rssi) + "dBm", TEXT_X, y, muted, st7789.BLACK)
-        y += 25
+        y += 30
 
         uptime = time.ticks_diff(time.ticks_ms(), self._boot_time) // 1000
         h = uptime // 3600
         m = (uptime % 3600) // 60
         s = uptime % 60
         self.tft.text(font, "Up  {:d}:{:02d}:{:02d}".format(h, m, s), TEXT_X, y, muted, st7789.BLACK)
-        y += 25
+        y += 22
 
         free = gc.mem_free()
         self.tft.text(font, "Mem " + str(free // 1024) + "K free", TEXT_X, y, muted, st7789.BLACK)
