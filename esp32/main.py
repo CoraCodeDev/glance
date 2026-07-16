@@ -151,19 +151,27 @@ def connect_wifi():
 
 def reconnect_wifi(wlan):
     print("WiFi reconnect triggered")
-    for attempt in range(3):
+    for attempt in range(2):
         wlan.disconnect()
         time.sleep(0.5)
         wlan.connect(config.SSID, config.PASSWORD)
         t = time.ticks_ms()
         while not wlan.isconnected():
             if time.ticks_diff(time.ticks_ms(), t) > 10000:
-                print("WiFi reconnect attempt {}/3: timed out".format(attempt + 1))
+                print("WiFi reconnect attempt {}/2: timed out".format(attempt + 1))
                 break
             time.sleep(0.5)
         if wlan.isconnected():
             print("WiFi reconnected:", wlan.ifconfig()[0])
+            time.sleep(2)
             return True
+        
+        if attempt < 1:
+            wlan.active(False)
+            time.sleep(3)
+            wlan.active(True)
+            time.sleep(5)
+
     print("WiFi reconnect failed")
     return False
 
@@ -238,20 +246,21 @@ def main():
     default_interval = 10
 
     offline = not wlan.isconnected()
+    reconnect_interval = 30000
+    last_reconnect_attempt = 0
     while True:
         gc.collect()
 
         if not wlan.isconnected():
-            if not offline:
-                print("WiFi dropped, attempting reconnect...")
+            now = time.ticks_ms()
+            if time.ticks_diff(now, last_reconnect_attempt) > reconnect_interval:
+                last_reconnect_attempt = now
+                print("WiFi offline, attempting reconnect...")
                 if reconnect_wifi(wlan):
                     offline = False
+                    print("WiFi restored")
                 else:
                     offline = True
-            else:
-                if reconnect_wifi(wlan):
-                    offline = False
-                    print("WiFi restored after being offline")
 
         if len(panel_order) > 0:
             panel = panel_map.get(panel_order[current_index])
