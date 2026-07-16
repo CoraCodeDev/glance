@@ -65,11 +65,10 @@ func renderWithContent(w http.ResponseWriter, contentName string, data *pageData
 		http.Error(w, "template error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	data.Content = template.HTML(buf.String())
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	data.Content = template.HTML(buf.String())
 	if err := tmpl.All.ExecuteTemplate(w, "layout.html", data); err != nil {
-		http.Error(w, "template error: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("layout render error: %v", err)
 	}
 }
 
