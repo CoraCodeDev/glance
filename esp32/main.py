@@ -151,26 +151,27 @@ def connect_wifi():
 
 def reconnect_wifi(wlan):
     print("WiFi reconnect triggered")
+    
+    wlan.active(False)
+    time.sleep(3)
+    wlan.active(True)
+    time.sleep(5)
+
     for attempt in range(2):
         wlan.disconnect()
         time.sleep(0.5)
         wlan.connect(config.SSID, config.PASSWORD)
         t = time.ticks_ms()
         while not wlan.isconnected():
-            if time.ticks_diff(time.ticks_ms(), t) > 10000:
+            if time.ticks_diff(time.ticks_ms(), t) > 15000:
                 print("WiFi reconnect attempt {}/2: timed out".format(attempt + 1))
                 break
             time.sleep(0.5)
         if wlan.isconnected():
             print("WiFi reconnected:", wlan.ifconfig()[0])
             time.sleep(2)
+            sync_time()
             return True
-        
-        if attempt < 1:
-            wlan.active(False)
-            time.sleep(3)
-            wlan.active(True)
-            time.sleep(5)
 
     print("WiFi reconnect failed")
     return False
