@@ -60,7 +60,7 @@ func (p *PhotoService) ProcessAndSave(rawImage []byte, originalFilename string) 
 	}
 	defer outFile.Close()
 
-	opts := &jpeg.Options{Quality: 85}
+	opts := &jpeg.Options{Quality: 50}
 	if err := jpeg.Encode(outFile, resized, opts); err != nil {
 		os.Remove(filepath)
 		return nil, fmt.Errorf("failed to encode JPEG: %w", err)

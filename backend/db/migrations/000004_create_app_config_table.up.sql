@@ -9,4 +9,5 @@ INSERT INTO app_config (key, value) VALUES
     ('weather_location', 'Salford'),
     ('rail_station_crs', 'MAN'),
     ('rail_station_name', 'Manchester Piccadilly'),
-    ('rail_api_key', '');
+    ('rail_username', ''),
+    ('rail_password', '');
