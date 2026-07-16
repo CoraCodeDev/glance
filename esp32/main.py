@@ -26,7 +26,6 @@ from panels.nowplaying import NowPlayingPanel
 from panels.clock import ClockPanel
 from panels.status import StatusPanel
 from panels.rail import RailPanel
-from panels.calendar import CalendarPanel
 
 _LOGFILE = "glance.log"
 _log_start_ms = None
@@ -201,37 +200,34 @@ def reconnect_wifi(wlan):
         if wlan.isconnected():
             _log("WiFi reconnected: {}".format(wlan.ifconfig()[0]), "OK")
             time.sleep(2)
-            sync_time(False)
+            sync_time()
             return True
 
     _log("ERR All reconnect attempts failed", "ERR")
     return False
 
 
-def sync_time(show_status=True):
+def sync_time():
     green = st7789.color565(0, 184, 148)
     orange = st7789.color565(255, 150, 0)
 
     for attempt in range(3):
-        if show_status:
-            tft.fill_rect(10, 250, 230, 20, st7789.BLACK)
-            tft.text(vga1_8x8, "NTP {}/3...".format(attempt + 1), 10, 250, st7789.color565(160, 160, 160), st7789.BLACK)
+        tft.fill_rect(10, 250, 230, 20, st7789.BLACK)
+        tft.text(vga1_8x8, "NTP {}/3...".format(attempt + 1), 10, 250, st7789.color565(160, 160, 160), st7789.BLACK)
 
         try:
             ntptime.settime()
             _log("NTP synced")
-            if show_status:
-                tft.fill_rect(10, 250, 230, 20, st7789.BLACK)
-                tft.text(vga1_8x8, "NTP synced", 10, 250, green, st7789.BLACK)
+            tft.fill_rect(10, 250, 230, 20, st7789.BLACK)
+            tft.text(vga1_8x8, "NTP synced", 10, 250, green, st7789.BLACK)
             return True
         except Exception:
             _log("NTP attempt {} failed".format(attempt + 1), "WARN")
             time.sleep(1)
 
     _log("ERR NTP all attempts failed", "ERR")
-    if show_status:
-        tft.fill_rect(10, 250, 230, 20, st7789.BLACK)
-        tft.text(vga1_8x8, "NTP failed", 10, 250, orange, st7789.BLACK)
+    tft.fill_rect(10, 250, 230, 20, st7789.BLACK)
+    tft.text(vga1_8x8, "NTP failed", 10, 250, orange, st7789.BLACK)
     return False
 
 
@@ -256,9 +252,8 @@ def main():
         StatusPanel(tft, wlan, VERSION),
         WeatherPanel(tft),
         PhotoPanel(tft),
-                            NowPlayingPanel(tft),
-                            RailPanel(tft),
-                            CalendarPanel(tft),
+        NowPlayingPanel(tft),
+        RailPanel(tft),
     ]
 
     tft.text(vga1_8x8, str(len(panels)) + " panels loaded", 10, 125, green, st7789.BLACK)
@@ -280,22 +275,11 @@ def main():
 
     panel_map = {p.type_name(): p for p in panels}
 
-    clock_panel = panel_map.get("clock")
-
     current_index = 0
     rotation_count = 0
     default_interval = 10
 
     _log("Carousel starting with {} panels".format(len(panel_order) if panel_order else len(panels)))
-
-    if wlan.isconnected():
-        try:
-            from api import get_calendar
-            cal_data = get_calendar()
-            if cal_data and cal_data.get("configured") and clock_panel:
-                clock_panel.set_calendar_events(cal_data.get("events", []))
-        except Exception:
-            pass
     offline = not wlan.isconnected()
     reconnect_interval = 30000
     last_reconnect_attempt = 0
@@ -363,13 +347,6 @@ def main():
                     panel_intervals = {p["type"]: p["interval"] for p in new_panels}
                     extend_on_active = {p["type"]: p.get("extend_on_active", False) for p in new_panels}
                     _log("Panel config refreshed: {} panels".format(len(new_panels)))
-                try:
-                    from api import get_calendar
-                    cal_data = get_calendar()
-                    if cal_data and cal_data.get("configured") and clock_panel:
-                        clock_panel.set_calendar_events(cal_data.get("events", []))
-                except Exception:
-                    pass
             gc.collect()
 
 

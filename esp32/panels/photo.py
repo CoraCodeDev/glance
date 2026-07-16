@@ -18,20 +18,27 @@ class PhotoPanel(Panel):
             data = get_photo()
             if data:
                 self._cached = data
-                self.tft.jpg(data, 0, 0, st7789.SLOW)
-            elif self._cached:
-                self.tft.jpg(self._cached, 0, 0, st7789.SLOW)
+            if data or self._cached:
+                gc.collect()
+                try:
+                    self.tft.jpg(data if data else self._cached, 0, 0, st7789.SLOW)
+                except Exception:
+                    gc.collect()
+                    if data and self._cached:
+                        self._cached = data
+                    self._show_empty()
             else:
                 self._show_empty()
         except Exception:
+            gc.collect()
             if self._cached:
                 try:
                     self.tft.jpg(self._cached, 0, 0, st7789.SLOW)
                 except Exception:
+                    gc.collect()
                     self._show_empty()
             else:
                 self._show_empty()
-            gc.collect()
 
     def _show_empty(self):
         self.tft.fill(st7789.BLACK)

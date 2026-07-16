@@ -176,6 +176,7 @@ func RailPanelHandler(railService *services.RailService) http.HandlerFunc {
 
 		data, err := railService.GetDepartures()
 		if err != nil {
+			log.Printf("rail: GetDepartures error: %v", err)
 			w.WriteHeader(http.StatusOK)
 			json.NewEncoder(w).Encode(map[string]interface{}{
 				"station_name": "unavailable",
