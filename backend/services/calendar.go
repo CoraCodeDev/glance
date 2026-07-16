@@ -62,6 +62,7 @@ func (s *CalendarService) GetEvents() (*CalendarData, error) {
 	}
 	s.mu.RUnlock()
 
+	s.refreshConfig()
 	data, err := s.fetch()
 	if err != nil {
 		s.mu.RLock()
@@ -80,6 +81,15 @@ func (s *CalendarService) GetEvents() (*CalendarData, error) {
 	s.mu.Unlock()
 
 	return data, nil
+}
+
+func (s *CalendarService) refreshConfig() {
+	if icsURL, err := s.configStore.Get("calendar_ics_url"); err == nil && icsURL != "" {
+		s.icsURL = icsURL
+	}
+	if name, err := s.configStore.Get("calendar_name"); err == nil && name != "" {
+		s.calendarName = name
+	}
 }
 
 func (s *CalendarService) fetch() (*CalendarData, error) {
