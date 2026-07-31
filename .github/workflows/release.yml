@@ -9,7 +9,7 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
 
     steps:
@@ -40,3 +40,9 @@ jobs:
           tags: |
             ghcr.io/${{ env.OWNER }}/glance:latest
             ghcr.io/${{ env.OWNER }}/glance:v${{ env.VERSION }}
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: v${{ env.VERSION }}
+          generate_release_notes: true
