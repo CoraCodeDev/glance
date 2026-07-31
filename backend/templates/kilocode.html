@@ -1,0 +1,33 @@
+{{define "kilocode-content"}}
+<div class="page-header">
+    <h2>Kilocode Balance Configuration</h2>
+</div>
+
+{{if .Message}}
+<div class="alert alert-success">{{.Message}}</div>
+{{end}}
+{{if .Error}}
+<div class="alert alert-error">{{.Error}}</div>
+{{end}}
+
+<div class="card">
+    <h3>Current Settings</h3>
+    {{if .KilocodeAPIKey}}
+    <p><strong>API Key:</strong> Set ({{len .KilocodeAPIKey}} chars)</p>
+    {{else}}
+    <p><strong>API Key:</strong> <span style="color: var(--error);">Not configured</span></p>
+    {{end}}
+    <p style="font-size: 0.85em; color: var(--dim);">Uses the Kilo Gateway API at api.kilo.ai. Get your API key from the <a href="https://app.kilo.ai" target="_blank">Kilo Dashboard</a>.</p>
+</div>
+
+<form action="/admin/kilocode/update" method="POST" class="config-form">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <div class="form-group">
+        <label for="api_key">Kilo Gateway API Key</label>
+        <input type="password" id="api_key" name="api_key" value="" autocomplete="off" placeholder="{{if .KilocodeAPIKey}}API key is set (enter new value to change){{else}}Enter API key from app.kilo.ai{{end}}">
+        <small>Find this at <a href="https://app.kilo.ai" target="_blank">app.kilo.ai</a> under API Keys</small>
+    </div>
+
+    <button type="submit" class="btn">Save Settings</button>
+</form>
+{{end}}

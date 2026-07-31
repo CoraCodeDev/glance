@@ -11,6 +11,9 @@ func NewConfigStore(db *sqlx.DB) *ConfigStore {
 }
 
 func (c *ConfigStore) Get(key string) (string, error) {
+	if c.db == nil {
+		return "", nil
+	}
 	var value string
 	err := c.db.Get(&value, "SELECT value FROM app_config WHERE key = $1", key)
 	if err != nil {
@@ -20,6 +23,9 @@ func (c *ConfigStore) Get(key string) (string, error) {
 }
 
 func (c *ConfigStore) Set(key, value string) error {
+	if c.db == nil {
+		return nil
+	}
 	_, err := c.db.Exec(`
 		INSERT INTO app_config (key, value) VALUES ($1, $2)
 		ON CONFLICT (key) DO UPDATE SET value = $2
@@ -28,6 +34,9 @@ func (c *ConfigStore) Set(key, value string) error {
 }
 
 func (c *ConfigStore) Mset(pairs map[string]string) error {
+	if c.db == nil {
+		return nil
+	}
 	for k, v := range pairs {
 		if err := c.Set(k, v); err != nil {
 			return err

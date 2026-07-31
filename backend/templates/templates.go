@@ -19,5 +19,6 @@ func init() {
 		"weather.html",
 		"rail.html",
 		"calendar.html",
+		"kilocode.html",
 	))
 }

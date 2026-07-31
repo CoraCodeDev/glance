@@ -26,6 +26,8 @@ from panels.nowplaying import NowPlayingPanel
 from panels.clock import ClockPanel
 from panels.status import StatusPanel
 from panels.rail import RailPanel
+from panels.calendar import CalendarPanel
+from panels.kilocode import KilocodePanel
 
 _LOGFILE = "glance.log"
 _log_start_ms = None
@@ -178,32 +180,49 @@ def connect_wifi():
     return wlan
 
 
+_reconnect_failures = 0
+
 def reconnect_wifi(wlan):
+    global _reconnect_failures
     _log("WARN WiFi offline — attempting reconnect", "WARN")
     
-    wlan.active(False)
-    time.sleep(3)
-    wlan.active(True)
-    time.sleep(5)
-
-    for attempt in range(2):
-        _log("Reconnect attempt {}/2 (status={})".format(attempt + 1, wlan.status()), "WARN")
-        wlan.disconnect()
+    wlan.disconnect()
+    time.sleep(0.5)
+    wlan.connect(config.SSID, config.PASSWORD)
+    t = time.ticks_ms()
+    while not wlan.isconnected():
+        if time.ticks_diff(time.ticks_ms(), t) > 10000:
+            break
         time.sleep(0.5)
+    
+    if wlan.isconnected():
+        _log("WiFi reconnected: {}".format(wlan.ifconfig()[0]), "OK")
+        _reconnect_failures = 0
+        time.sleep(2)
+        sync_time()
+        return True
+
+    _reconnect_failures += 1
+    if _reconnect_failures >= 2:
+        _log("Quick reconnect failed twice — full power cycle", "WARN")
+        _reconnect_failures = 0
+        wlan.active(False)
+        time.sleep(3)
+        wlan.active(True)
+        time.sleep(5)
         wlan.connect(config.SSID, config.PASSWORD)
         t = time.ticks_ms()
         while not wlan.isconnected():
             if time.ticks_diff(time.ticks_ms(), t) > 15000:
-                _log("Reconnect attempt {} timed out (status={})".format(attempt + 1, wlan.status()), "WARN")
                 break
             time.sleep(0.5)
         if wlan.isconnected():
-            _log("WiFi reconnected: {}".format(wlan.ifconfig()[0]), "OK")
+            _log("WiFi reconnected after power cycle: {}".format(wlan.ifconfig()[0]), "OK")
             time.sleep(2)
             sync_time()
             return True
 
-    _log("ERR All reconnect attempts failed", "ERR")
+    _log("ERR Reconnect failed", "ERR")
     return False
 
 
@@ -254,6 +273,8 @@ def main():
         PhotoPanel(tft),
         NowPlayingPanel(tft),
         RailPanel(tft),
+        CalendarPanel(tft),
+        KilocodePanel(tft),
     ]
 
     tft.text(vga1_8x8, str(len(panels)) + " panels loaded", 10, 125, green, st7789.BLACK)
@@ -281,7 +302,7 @@ def main():
 
     _log("Carousel starting with {} panels".format(len(panel_order) if panel_order else len(panels)))
     offline = not wlan.isconnected()
-    reconnect_interval = 30000
+    reconnect_interval = 15000
     last_reconnect_attempt = 0
     last_heartbeat = time.ticks_ms()
     while True:
@@ -292,13 +313,15 @@ def main():
             _log("Heartbeat: wifi={} mem={}K".format(wlan.isconnected(), gc.mem_free() // 1024))
 
         if not wlan.isconnected():
-            now = time.ticks_ms()
-            if time.ticks_diff(now, last_reconnect_attempt) > reconnect_interval:
-                last_reconnect_attempt = now
+            remaining = reconnect_interval - time.ticks_diff(time.ticks_ms(), last_reconnect_attempt)
+            if remaining <= 0:
+                last_reconnect_attempt = time.ticks_ms()
                 if reconnect_wifi(wlan):
                     offline = False
                 else:
                     offline = True
+            elif remaining < reconnect_interval - 2000:
+                pass
 
         if len(panel_order) > 0:
             panel = panel_map.get(panel_order[current_index])
@@ -308,8 +331,10 @@ def main():
         interval = panel_intervals.get(panel.type_name(), default_interval)
 
         if panel is not None:
+            _log("Panel {}/{}: {}".format(current_index + 1, len(panel_order) if panel_order else len(panels), panel.type_name()))
             panel.render()
             if panel.skip:
+                _log("  -> skipped")
                 current_index += 1
                 if current_index >= len(panel_order) or current_index >= len(panels):
                     current_index = 0

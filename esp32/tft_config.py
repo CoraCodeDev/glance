@@ -14,7 +14,8 @@ def config(rotation=0, buffer_size=0, options=0):
         reset=Pin(4, Pin.OUT),
         cs=Pin(5, Pin.OUT),
         dc=Pin(2, Pin.OUT),
-        rotation=rotation,
+        rotation=2,
         color_order=st7789.RGB,
+        inversion=True,
         options=options,
         buffer_size=buffer_size)

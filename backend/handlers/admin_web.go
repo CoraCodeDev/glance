@@ -8,10 +8,9 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
+	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jmoiron/sqlx"
@@ -37,7 +36,8 @@ type pageData struct {
 	RailPassword  string
 	CalendarICSURL string
 	CalendarName   string
-	Error        string
+	KilocodeAPIKey string
+	Error      string
 	Message    string
 	PhotoCount int
 	PanelCount int
@@ -84,41 +84,70 @@ func AdminDashboardHandler(db *sqlx.DB, version string) http.HandlerFunc {
 			if err := db.Get(&data.PhotoCount, "SELECT count(*) FROM photos"); err != nil {
 				log.Printf("dashboard: failed to get photo count: %v", err)
 			}
-			if err := db.Get(&data.PanelCount, "SELECT count(*) FROM panel_config WHERE enabled = true"); err != nil {
+			if err := db.Get(&data.PanelCount, "SELECT count(*) FROM panel_config"); err != nil {
 				log.Printf("dashboard: failed to get panel count: %v", err)
 			}
 		}
 
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		renderWithContent(w, "dashboard-content", data)
+	}
+}
+
+func AdminLoginHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("login: failed to parse form: %v", err)
+		}
+
+		password := r.FormValue("password")
+		expectedPassword := os.Getenv("ADMIN_PASSWORD")
+		if expectedPassword == "" {
+			expectedPassword = "admin"
+		}
+
+		if password != expectedPassword {
+			http.Redirect(w, r, "/admin?error=Invalid+password", http.StatusSeeOther)
+			return
+		}
+
+		token := make([]byte, 32)
+		rand.Read(token)
+		sessionToken := hex.EncodeToString(token)
+
+		http.SetCookie(w, &http.Cookie{
+			Name:     "glance_session",
+			Value:    sessionToken,
+			Path:     "/",
+			MaxAge:   86400,
+			HttpOnly: true,
+		})
+
+		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 	}
 }
 
 func AdminPhotosPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
-			Title:     "Photos",
+			Title:     "Photo Management",
 			CSRFToken: csrfToken(r),
 			Version:   version,
 		}
 
 		if db != nil {
-			if err := db.Select(&data.Photos, "SELECT id, filename, enabled, uploaded_at FROM photos ORDER BY uploaded_at DESC"); err != nil {
+			var photos []services.Photo
+			if err := db.Select(&photos, "SELECT id, filename, enabled, uploaded_at FROM photos ORDER BY uploaded_at DESC"); err != nil {
 				log.Printf("photos: failed to list photos: %v", err)
 			}
-			if data.Photos == nil {
-				data.Photos = []services.Photo{}
+			if photos == nil {
+				photos = []services.Photo{}
 			}
+			data.Photos = photos
+			data.PhotoCount = len(photos)
 		}
 
-		errorMsg := r.URL.Query().Get("error")
-		messageMsg := r.URL.Query().Get("message")
-		if errorMsg != "" {
-			data.Error = errorMsg
-		}
-		if messageMsg != "" {
-			data.Message = messageMsg
-		}
-
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		renderWithContent(w, "photos-content", data)
 	}
 }
@@ -126,26 +155,73 @@ func AdminPhotosPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 func AdminPanelsPageHandler(db *sqlx.DB, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := &pageData{
-			Title:     "Panels",
+			Title:     "Panel Configuration",
 			CSRFToken: csrfToken(r),
 			Version:   version,
 		}
 
 		if db != nil {
-			if err := db.Select(&data.Panels, "SELECT id, type, display_order, interval_seconds, enabled, extend_on_active FROM panel_config ORDER BY display_order"); err != nil {
+			var panels []FullPanelConfig
+			if err := db.Select(&panels, "SELECT id, type, display_order, interval_seconds, enabled, extend_on_active FROM panel_config ORDER BY display_order"); err != nil {
 				log.Printf("panels: failed to list panels: %v", err)
 			}
-			if data.Panels == nil {
-				data.Panels = []FullPanelConfig{}
+			if panels == nil {
+				panels = []FullPanelConfig{}
 			}
+			data.Panels = panels
+			data.PanelCount = len(panels)
 		}
 
-		messageMsg := r.URL.Query().Get("message")
-		if messageMsg != "" {
-			data.Message = messageMsg
+		if msg := r.URL.Query().Get("error"); msg != "" {
+			data.Error = msg
+		}
+		if msg := r.URL.Query().Get("message"); msg != "" {
+			data.Message = msg
 		}
 
 		renderWithContent(w, "panels-content", data)
+	}
+}
+
+func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("panels: failed to parse form: %v", err)
+		}
+
+		for key, values := range r.Form {
+			if !strings.HasPrefix(key, "enabled_") {
+				continue
+			}
+			panelType := strings.TrimPrefix(key, "enabled_")
+			if len(values) == 0 {
+				continue
+			}
+
+			enabled := values[0] == "true"
+			intervalKey := "interval_" + panelType
+			extendKey := "extend_" + panelType
+
+			intervalStr := r.Form.Get(intervalKey)
+			interval := 10
+			if intervalStr != "" {
+				if v, err := strconv.Atoi(intervalStr); err == nil && v > 0 {
+					interval = v
+				}
+			}
+
+			extendOnActive := r.Form.Get(extendKey) == "true"
+
+			_, err := db.Exec(
+				"UPDATE panel_config SET enabled = $1, interval_seconds = $2, extend_on_active = $3 WHERE type = $4",
+				enabled, interval, extendOnActive, panelType,
+			)
+			if err != nil {
+				log.Printf("panels: failed to update panel %s: %v", panelType, err)
+			}
+		}
+
+		http.Redirect(w, r, "/admin/panels?message=Panel+configuration+updated", http.StatusSeeOther)
 	}
 }
 
@@ -162,101 +238,14 @@ func AdminWeatherPageHandler(configStore *glancedb.ConfigStore, version string) 
 			Longitude: lon,
 		}
 
-		errorMsg := r.URL.Query().Get("error")
-		messageMsg := r.URL.Query().Get("message")
-		if errorMsg != "" {
-			data.Error = errorMsg
+		if msg := r.URL.Query().Get("error"); msg != "" {
+			data.Error = msg
 		}
-		if messageMsg != "" {
-			data.Message = messageMsg
+		if msg := r.URL.Query().Get("message"); msg != "" {
+			data.Message = msg
 		}
 
 		renderWithContent(w, "weather-content", data)
-	}
-}
-
-func AdminPhotosUploadWebHandler(photoService *services.PhotoService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		r.ParseMultipartForm(10 << 20)
-
-		file, header, err := r.FormFile("photo")
-		if err != nil {
-			http.Redirect(w, r, "/admin/photos?error=No+file+selected", http.StatusSeeOther)
-			return
-		}
-		defer file.Close()
-
-		raw, err := io.ReadAll(file)
-		if err != nil {
-			http.Redirect(w, r, "/admin/photos?error=Failed+to+read+file", http.StatusSeeOther)
-			return
-		}
-
-		_, err = photoService.ProcessAndSave(raw, header.Filename)
-		if err != nil {
-			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
-			return
-		}
-
-		http.Redirect(w, r, "/admin/photos?message=Photo+uploaded+successfully", http.StatusSeeOther)
-	}
-}
-
-func AdminPhotosToggleWebHandler(photoService *services.PhotoService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
-		if _, err := photoService.Toggle(id); err != nil {
-			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
-			return
-		}
-		http.Redirect(w, r, "/admin/photos?message=Toggled+successfully", http.StatusSeeOther)
-	}
-}
-
-func AdminPhotosDeleteWebHandler(photoService *services.PhotoService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
-		if err := photoService.Delete(id); err != nil {
-			http.Redirect(w, r, "/admin/photos?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
-			return
-		}
-		http.Redirect(w, r, "/admin/photos?message=Photo+deleted", http.StatusSeeOther)
-	}
-}
-
-func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			log.Printf("panels: failed to parse form: %v", err)
-		}
-
-		var panels []FullPanelConfig
-		if err := db.Select(&panels, "SELECT id, type, display_order, interval_seconds, enabled, extend_on_active FROM panel_config ORDER BY display_order"); err != nil {
-			log.Printf("panels: failed to select panels: %v", err)
-		}
-
-		for _, p := range panels {
-			order := r.FormValue("order_" + p.ID)
-			interval := r.FormValue("interval_" + p.ID)
-			enabled := r.FormValue("enabled_"+p.ID) == "on"
-			extend := r.FormValue("extend_"+p.ID) == "on"
-
-			orderInt, _ := strconv.Atoi(order)
-			intervalInt, _ := strconv.Atoi(interval)
-			if intervalInt < 1 {
-				intervalInt = 10
-			}
-
-			_, err := db.Exec(
-				"UPDATE panel_config SET display_order = $1, interval_seconds = $2, enabled = $3, extend_on_active = $4 WHERE id = $5",
-				orderInt, intervalInt, enabled, extend, p.ID,
-			)
-			if err != nil {
-				log.Printf("panels: failed to update panel %s: %v", p.ID, err)
-			}
-		}
-
-		http.Redirect(w, r, "/admin/panels?message=Panel+configuration+updated", http.StatusSeeOther)
 	}
 }
 
@@ -304,34 +293,51 @@ func loadWeatherConfig(configStore *glancedb.ConfigStore) (lat, lon float64, loc
 	return
 }
 
-func AdminLoginHandler() http.HandlerFunc {
+func AdminPhotosUploadWebHandler(photoService *services.PhotoService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := r.Cookie("glance_csrf"); err != nil {
-			token := make([]byte, 32)
-			rand.Read(token)
-			http.SetCookie(w, &http.Cookie{
-				Name:     "glance_csrf",
-				Value:    hex.EncodeToString(token),
-				Path:     "/admin",
-				Expires:  time.Now().Add(12 * time.Hour),
-				HttpOnly: false,
-				SameSite: http.SameSiteLaxMode,
-			})
+		r.ParseMultipartForm(10 << 20)
+		file, header, err := r.FormFile("photo")
+		if err != nil {
+			http.Redirect(w, r, "/admin/photos?error=Failed+to+read+uploaded+file", http.StatusSeeOther)
+			return
 		}
-		http.Redirect(w, r, "/admin/", http.StatusSeeOther)
+		defer file.Close()
+
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.Redirect(w, r, "/admin/photos?error=Failed+to+read+uploaded+file", http.StatusSeeOther)
+			return
+		}
+
+		_, err = photoService.ProcessAndSave(data, header.Filename)
+		if err != nil {
+			log.Printf("photos: upload failed: %v", err)
+			http.Redirect(w, r, "/admin/photos?error=Failed+to+process+photo", http.StatusSeeOther)
+			return
+		}
+
+		http.Redirect(w, r, "/admin/photos?message=Photo+uploaded+successfully", http.StatusSeeOther)
 	}
 }
 
-func AdminPhotoPreviewHandler(photoService *services.PhotoService) http.HandlerFunc {
+func AdminPhotosToggleWebHandler(photoService *services.PhotoService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
-		_, data, err := photoService.GetByID(id)
+		_, err := photoService.Toggle(id)
 		if err != nil {
-			http.Error(w, "photo not found", http.StatusNotFound)
-			return
+			log.Printf("photos: toggle failed: %v", err)
 		}
-		w.Header().Set("Content-Type", "image/jpeg")
-		w.Write(data)
+		http.Redirect(w, r, "/admin/photos?message=Photo+toggled", http.StatusSeeOther)
+	}
+}
+
+func AdminPhotosDeleteWebHandler(photoService *services.PhotoService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "id")
+		if err := photoService.Delete(id); err != nil {
+			log.Printf("photos: delete failed: %v", err)
+		}
+		http.Redirect(w, r, "/admin/photos?message=Photo+deleted", http.StatusSeeOther)
 	}
 }
 
@@ -349,13 +355,11 @@ func AdminRailPageHandler(configStore *glancedb.ConfigStore, version string) htt
 			RailPassword:  password,
 		}
 
-		errorMsg := r.URL.Query().Get("error")
-		messageMsg := r.URL.Query().Get("message")
-		if errorMsg != "" {
-			data.Error = errorMsg
+		if msg := r.URL.Query().Get("error"); msg != "" {
+			data.Error = msg
 		}
-		if messageMsg != "" {
-			data.Message = messageMsg
+		if msg := r.URL.Query().Get("message"); msg != "" {
+			data.Message = msg
 		}
 
 		renderWithContent(w, "rail-content", data)
@@ -425,13 +429,11 @@ func AdminCalendarPageHandler(configStore *glancedb.ConfigStore, version string)
 			CalendarName:   name,
 		}
 
-		errorMsg := r.URL.Query().Get("error")
-		messageMsg := r.URL.Query().Get("message")
-		if errorMsg != "" {
-			data.Error = errorMsg
+		if msg := r.URL.Query().Get("error"); msg != "" {
+			data.Error = msg
 		}
-		if messageMsg != "" {
-			data.Message = messageMsg
+		if msg := r.URL.Query().Get("message"); msg != "" {
+			data.Message = msg
 		}
 
 		renderWithContent(w, "calendar-content", data)
@@ -454,6 +456,51 @@ func AdminCalendarUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerF
 		}
 
 		http.Redirect(w, r, "/admin/calendar?message=Calendar+settings+updated", http.StatusSeeOther)
+	}
+}
+
+func AdminPhotoPreviewHandler(photoService *services.PhotoService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "id")
+		_, data, err := photoService.GetByID(id)
+		if err != nil {
+			http.Error(w, "photo not found", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write(data)
+	}
+}
+
+func AdminKilocodePageHandler(configStore *glancedb.ConfigStore, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		apiKey, _ := configStore.Get("kilocode_api_key")
+		data := &pageData{
+			Title:          "Kilocode Settings",
+			CSRFToken:      csrfToken(r),
+			Version:        version,
+			KilocodeAPIKey: apiKey,
+		}
+		if msg := r.URL.Query().Get("error"); msg != "" {
+			data.Error = msg
+		}
+		if msg := r.URL.Query().Get("message"); msg != "" {
+			data.Message = msg
+		}
+		renderWithContent(w, "kilocode-content", data)
+	}
+}
+
+func AdminKilocodeUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("kilocode: failed to parse form: %v", err)
+		}
+		apiKey := r.FormValue("api_key")
+		if apiKey != "" {
+			configStore.Set("kilocode_api_key", apiKey)
+		}
+		http.Redirect(w, r, "/admin/kilocode?message=Kilocode+settings+updated", http.StatusSeeOther)
 	}
 }
 
