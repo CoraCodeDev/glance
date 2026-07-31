@@ -219,3 +219,25 @@ func CalendarPanelHandler(calendarService *services.CalendarService) http.Handle
 		})
 	}
 }
+
+func KilocodePanelHandler(svc *services.KilocodeService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		data, err := svc.GetProfile()
+		if err != nil {
+			log.Printf("kilocode: GetProfile error: %v", err)
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"name":       "unavailable",
+				"balance_usd": 0,
+				"plan":       "",
+				"configured": false,
+			})
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(data)
+	}
+}

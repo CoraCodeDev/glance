@@ -15,17 +15,21 @@ class PhotoPanel(Panel):
         try:
             from api import get_photo
             gc.collect()
-            data = get_photo()
-            if data:
-                self._cached = data
-            if data or self._cached:
+            jpg_data = get_photo()
+            if jpg_data:
+                self._cached = jpg_data
                 gc.collect()
                 try:
-                    self.tft.jpg(data if data else self._cached, 0, 0, st7789.SLOW)
+                    self.tft.jpg(self._cached, 0, 0, st7789.SLOW)
                 except Exception:
                     gc.collect()
-                    if data and self._cached:
-                        self._cached = data
+                    self._show_empty()
+            elif self._cached:
+                gc.collect()
+                try:
+                    self.tft.jpg(self._cached, 0, 0, st7789.SLOW)
+                except Exception:
+                    gc.collect()
                     self._show_empty()
             else:
                 self._show_empty()

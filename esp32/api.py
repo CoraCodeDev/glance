@@ -32,6 +32,10 @@ def prefetch_panel(panel_type):
             data = _request("GET", "/api/panel/sonos")
         elif panel_type == "rail":
             data = _request("GET", "/api/panel/rail")
+        elif panel_type == "calendar":
+            data = _request("GET", "/api/panel/calendar")
+        elif panel_type == "kilocode":
+            data = _request("GET", "/api/panel/kilocode")
         else:
             return
 
@@ -122,6 +126,20 @@ def get_rail():
     if cached is not None:
         return cached
     return _request("GET", "/api/panel/rail")
+
+
+def get_calendar():
+    cached = _pop_prefetch("calendar")
+    if cached is not None:
+        return cached
+    return _request("GET", "/api/panel/calendar")
+
+
+def get_kilocode():
+    cached = _pop_prefetch("kilocode")
+    if cached is not None:
+        return cached
+    return _request("GET", "/api/panel/kilocode")
 
 
 def download_album_art(art_url):

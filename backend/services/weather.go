@@ -195,7 +195,7 @@ func mapWMOCode(code int) (icon string, condition string) {
 	case code >= 45 && code <= 48:
 		return "cloud", "Fog"
 	case code >= 51 && code <= 55:
-		return "rain", "Drizzle"
+		return "drizzle", "Drizzle"
 	case code >= 56 && code <= 57:
 		return "rain", "Freezing Drizzle"
 	case code >= 61 && code <= 65:

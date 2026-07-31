@@ -96,6 +96,11 @@ class WeatherPanel(Panel):
             for dx in [8, 20, 32]:
                 for dy in [50, 60]:
                     self.tft.vline(x + dx, y + dy, 10, self.BLUE)
+        elif icon_code == "drizzle":
+            self._draw_cloud_at(x, y)
+            for dx in [12, 28]:
+                self.tft.vline(x + dx, y + 48, 8, self.BLUE)
+                self.tft.vline(x + dx, y + 58, 6, self.BLUE)
         elif icon_code == "snow":
             self._draw_cloud_at(x, y)
             for dy in [50, 62]:

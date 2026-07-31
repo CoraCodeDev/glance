@@ -64,7 +64,7 @@ class StatusPanel(Panel):
             y += 22
             self.tft.text(font, "WiFi disconnected", TEXT_X, y, red, st7789.BLACK)
             y += 22
-            self.tft.text(font, "Retrying 30s...", TEXT_X, y, orange, st7789.BLACK)
+            self.tft.text(font, "Retrying 15s...", TEXT_X, y, orange, st7789.BLACK)
 
         y += 30
 
