@@ -25,6 +25,11 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Lowercase owner for registry
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "OWNER=${OWNER}" >> $GITHUB_ENV
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
@@ -33,5 +38,5 @@ jobs:
           build-args: |
             VERSION=${{ env.VERSION }}
           tags: |
-            ghcr.io/${{ github.repository_owner }}/glance:latest
-            ghcr.io/${{ github.repository_owner }}/glance:v${{ env.VERSION }}
+            ghcr.io/${{ env.OWNER }}/glance:latest
+            ghcr.io/${{ env.OWNER }}/glance:v${{ env.VERSION }}
