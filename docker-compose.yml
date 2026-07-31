@@ -6,9 +6,12 @@ services:
       - ./backend/data/photos:/data/photos
       - ./backend/data/sonos:/data/sonos
     environment:
-      - DATABASE_URL=postgres://glance:password@db:5432/glance?sslmode=disable
+      - DATABASE_URL=postgres://glance:${DB_PASSWORD:-password}@db:5432/glance?sslmode=disable
       - GLANCE_API_KEY=${GLANCE_API_KEY}
       - SERVER_VERSION=${SERVER_VERSION:-dev}
+      - WEATHER_LATITUDE=${WEATHER_LATITUDE:-53.4830}
+      - WEATHER_LONGITUDE=${WEATHER_LONGITUDE:-2.2931}
+      - WEATHER_LOCATION=${WEATHER_LOCATION:-Salford}
     restart: unless-stopped
     depends_on:
       db:
@@ -20,7 +23,7 @@ services:
       - pgdata:/var/lib/postgresql/data
     environment:
       - POSTGRES_USER=glance
-      - POSTGRES_PASSWORD=password
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
       - POSTGRES_DB=glance
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U glance"]
