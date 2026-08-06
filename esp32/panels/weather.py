@@ -164,7 +164,7 @@ class WeatherPanel(Panel):
             self.tft.fill_circle(x + 8, y + 20, 10, self.GREY)
             self.tft.fill_circle(x + 22, y + 18, 12, self.GREY)
             self.tft.fill_rect(x, y + 18, 34, 16, self.GREY)
-        elif icon_code == "rain":
+        elif icon_code == "rain" or icon_code == "drizzle":
             self.tft.fill_circle(x + 8, y + 14, 8, self.GREY)
             self.tft.fill_circle(x + 20, y + 12, 10, self.GREY)
             self.tft.fill_rect(x, y + 12, 28, 12, self.GREY)
