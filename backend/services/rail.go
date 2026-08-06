@@ -89,13 +89,17 @@ func (r *RailService) GetDepartures() (*RailData, error) {
 }
 
 func (r *RailService) fetch() (*RailData, error) {
-	if r.username == "" {
+	username, _ := r.configStore.Get("rail_username")
+	password, _ := r.configStore.Get("rail_password")
+	stationCRS := configVal(r.configStore, "rail_station_crs", "MAN")
+
+	if username == "" || password == "" {
 		return nil, fmt.Errorf("rail credentials not configured")
 	}
 
 	url := fmt.Sprintf(
 		"https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120/GetDepartureBoard/%s?numRows=5",
-		r.stationCRS,
+		stationCRS,
 	)
 
 	req, err := http.NewRequest("GET", url, nil)
@@ -103,7 +107,7 @@ func (r *RailService) fetch() (*RailData, error) {
 		return nil, fmt.Errorf("rail request failed: %w", err)
 	}
 
-	req.Header.Set("x-apikey", r.username)
+	req.Header.Set("x-apikey", username)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := r.client.Do(req)
