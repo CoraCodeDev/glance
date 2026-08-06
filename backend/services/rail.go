@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"sort"
 	"sync"
@@ -70,10 +71,12 @@ func (r *RailService) GetDepartures() (*RailData, error) {
 
 	data, err := r.fetch()
 	if err != nil {
+		log.Printf("rail: fetch error: %v", err)
 		r.mu.RLock()
-		if r.cache != nil {
+		if r.cache != nil && time.Since(r.cachedAt) < 10*time.Minute {
 			cached := *r.cache
 			r.mu.RUnlock()
+			log.Printf("rail: returning cached data (%.0fs old)", time.Since(r.cachedAt).Seconds())
 			return &cached, nil
 		}
 		r.mu.RUnlock()
