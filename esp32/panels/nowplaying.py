@@ -10,9 +10,9 @@ import gc
 
 class NowPlayingPanel(Panel):
     ALBUM_ART_Y = 18
-    ART_SIZE = 200
-    ART_X = (240 - ART_SIZE) // 2  # centred horizontally, fills most of the width
-    TRACK_Y = ALBUM_ART_Y + ART_SIZE + 8
+    ART_SIZE = 160
+    ART_X = (240 - ART_SIZE) // 2  # centred horizontally
+    TRACK_Y = ALBUM_ART_Y + ART_SIZE + 10
     BAR_X = 10
     BAR_W = 220
     BAR_Y = 298
