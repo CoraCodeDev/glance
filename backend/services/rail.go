@@ -60,6 +60,14 @@ func NewRailService(configStore *glancedb.ConfigStore) *RailService {
 	}
 }
 
+// IsConfigured reports whether rail credentials are present in the config
+// store. Used to distinguish "not set up" from upstream API failures.
+func (r *RailService) IsConfigured() bool {
+	username := configVal(r.configStore, "rail_username", "")
+	password := configVal(r.configStore, "rail_password", "")
+	return username != "" && password != ""
+}
+
 func (r *RailService) GetDepartures() (*RailData, error) {
 	r.mu.RLock()
 	if r.cache != nil && time.Since(r.cachedAt) < r.ttl {
