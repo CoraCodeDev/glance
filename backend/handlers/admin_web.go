@@ -194,35 +194,40 @@ func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
 			log.Printf("panels: failed to parse form: %v", err)
 		}
 
+		// The panel form names each field by the panel's database ID, e.g.
+		// enabled_5 / interval_5 / extend_5 / order_5. We process one row per
+		// unique ID found in the submitted enabled_<id> fields.
+		seen := map[string]bool{}
 		for key, values := range r.Form {
 			if !strings.HasPrefix(key, "enabled_") {
 				continue
 			}
-			panelType := strings.TrimPrefix(key, "enabled_")
-			if len(values) == 0 {
+			panelID := strings.TrimPrefix(key, "enabled_")
+			if panelID == "" || seen[panelID] || len(values) == 0 {
 				continue
 			}
+			seen[panelID] = true
 
 			enabled := values[0] == "true"
-			intervalKey := "interval_" + panelType
-			extendKey := "extend_" + panelType
 
-			intervalStr := r.Form.Get(intervalKey)
 			interval := 10
-			if intervalStr != "" {
-				if v, err := strconv.Atoi(intervalStr); err == nil && v > 0 {
-					interval = v
-				}
+			if v, err := strconv.Atoi(r.Form.Get("interval_" + panelID)); err == nil && v > 0 {
+				interval = v
 			}
 
-			extendOnActive := r.Form.Get(extendKey) == "true"
+			extendOnActive := r.Form.Get("extend_"+panelID) == "true"
+
+			order := 0
+			if v, err := strconv.Atoi(r.Form.Get("order_" + panelID)); err == nil {
+				order = v
+			}
 
 			_, err := db.Exec(
-				"UPDATE panel_config SET enabled = $1, interval_seconds = $2, extend_on_active = $3 WHERE type = $4",
-				enabled, interval, extendOnActive, panelType,
+				"UPDATE panel_config SET display_order = $1, enabled = $2, interval_seconds = $3, extend_on_active = $4 WHERE id = $5",
+				order, enabled, interval, extendOnActive, panelID,
 			)
 			if err != nil {
-				log.Printf("panels: failed to update panel %s: %v", panelType, err)
+				log.Printf("panels: failed to update panel %s: %v", panelID, err)
 			}
 		}
 
