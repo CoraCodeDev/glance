@@ -73,7 +73,10 @@ class NowPlayingPanel(Panel):
             art_changed = s.get("album_art_changed", False)
             art_url = s.get("album_art_url", "")
 
-            if art_url and art_changed:
+            # Download art when there's a URL and we don't have any yet (e.g.
+            # first render after the backend already cached it, so
+            # album_art_changed may be false), or when the art has changed.
+            if art_url and (self._art_data is None or art_changed):
                 # Free the previous art buffer before downloading the new one
                 # to keep peak memory low.
                 if self._art_data:
