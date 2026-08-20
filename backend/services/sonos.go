@@ -26,9 +26,10 @@ const (
 	// maxAlbumArtFiles caps the number of cached album art JPGs kept on disk.
 	maxAlbumArtFiles = 100
 	// albumArtMaxDim bounds the longest edge of stored album art. Sonos serves
-	// large originals (often 3000x3000+); the ESP32 only draws a 120x120 box and
-	// has limited RAM, so we downscale to keep the JPEG and its decode buffer small.
-	albumArtMaxDim = 160
+	// large originals (often 3000x3000+); the ESP32 draws it in a wide box close
+	// to the display width, so we downscale to keep the JPEG (and its decode
+	// buffer / payload) small while staying sharp at display resolution.
+	albumArtMaxDim = 220
 	// maxArtDownloadBytes caps the album-art payload read from the source URI so
 	// a huge/malformed response can't spike backend memory during the fetch.
 	maxArtDownloadBytes = int64(10 << 20) // 10 MB
@@ -121,7 +122,7 @@ func (s *SonosService) Poll() (*SonosTrack, error) {
 
 	artID := ""
 	if track.Playing {
-		artID, err = s.ensureArt(trackInfo.AlbumArtURI)
+		artID, err = s.ensureArt(player.URL, trackInfo.AlbumArtURI)
 		if err != nil {
 			log.Printf("sonos: album art download failed: %v", err)
 		}
@@ -301,26 +302,45 @@ func (s *SonosService) getCached() *SonosTrack {
 // instead of re-downloading; when it differs (different track), it fetches and
 // stores new art. Prunes old art files once the cap is reached. Returns ""
 // when downloading/converting fails.
-func (s *SonosService) ensureArt(uri string) (string, error) {
-	if uri == "" || !strings.HasPrefix(uri, "http") {
-		return "", fmt.Errorf("invalid or empty album art URI")
+//
+// playerBaseURL is the Sonos player's base URL (e.g. "http://10.0.0.5:1400");
+// album-art URIs from the player are often relative (/getaa?...), so they are
+// resolved against it.
+func (s *SonosService) ensureArt(playerBaseURL, uri string) (string, error) {
+	if uri == "" {
+		return "", fmt.Errorf("empty album art URI")
+	}
+
+	// Resolve relative album-art URIs against the player's HTTP endpoint.
+	fullURI := uri
+	if !strings.HasPrefix(uri, "http") {
+		if playerBaseURL == "" {
+			return "", fmt.Errorf("relative album art URI %q requires a player base URL", uri)
+		}
+		// Sonos relative paths begin with "/" and are served on the player's
+		// HTTP (port 1400). Some URIs are bare "x-sonos-..." schemes.
+		if strings.HasPrefix(uri, "/") {
+			fullURI = playerBaseURL + uri
+		} else {
+			fullURI = playerBaseURL + "/" + uri
+		}
 	}
 
 	// Same URI as last time, and the cached file still exists — reuse it.
-	if s.lastAlbumArtURI == uri && s.lastAlbumArtID != "" {
+	if s.lastAlbumArtURI == fullURI && s.lastAlbumArtID != "" {
 		if _, err := os.Stat(s.artPath(s.lastAlbumArtID)); err == nil {
 			return s.lastAlbumArtID, nil
 		}
 	}
 
 	id := uuid.New().String()
-	if err := s.downloadAndConvertArt(uri, id); err != nil {
+	if err := s.downloadAndConvertArt(fullURI, id); err != nil {
 		return "", err
 	}
 
 	// Remember which URI this art belongs to so a later poll on the same URI
 	// can reuse it. lastAlbumArtID is set by the caller (Poll).
-	s.lastAlbumArtURI = uri
+	s.lastAlbumArtURI = fullURI
 
 	if err := s.pruneOldArt(); err != nil {
 		log.Printf("sonos: art prune error: %v", err)
