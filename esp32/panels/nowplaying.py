@@ -10,9 +10,9 @@ import gc
 
 class NowPlayingPanel(Panel):
     ALBUM_ART_Y = 18
-    ART_SIZE = 200
-    ART_X = (240 - ART_SIZE) // 2  # centred horizontally, fills most of the width
-    TRACK_Y = ALBUM_ART_Y + ART_SIZE + 8
+    ART_SIZE = 160
+    ART_X = (240 - ART_SIZE) // 2  # centred horizontally
+    TRACK_Y = ALBUM_ART_Y + ART_SIZE + 10
     BAR_X = 10
     BAR_W = 220
     BAR_Y = 298
@@ -26,7 +26,6 @@ class NowPlayingPanel(Panel):
         super().__init__(tft)
         self._last_poll = 0
         self._last_draw = 0
-        self._art_data = None
         self._rendered = False
         self.TIME_Y = self.BAR_Y + self.BAR_HEIGHT + 8
 
@@ -43,7 +42,7 @@ class NowPlayingPanel(Panel):
             self.skip = True
             return
 
-        self._draw()
+        self._draw(s)
         self._rendered = True
 
     def update(self):
@@ -57,40 +56,37 @@ class NowPlayingPanel(Panel):
             self._last_poll = now
             self._update_progress()
 
-    def _draw(self):
+    def _draw(self, s):
         self.tft.fill(st7789.BLACK)
         self._last_poll = time.ticks_ms()
 
         try:
-            from api import get_sonos, download_album_art
-            s = get_sonos()
+            from api import download_album_art
 
             title = s.get("title", "---")
             artist = s.get("artist", "---")
             album = s.get("album", "")
             progress = s.get("progress", 0)
             duration = s.get("duration", 1)
-            art_changed = s.get("album_art_changed", False)
             art_url = s.get("album_art_url", "")
 
-            if art_url and art_changed:
-                # Free the previous art buffer before downloading the new one
-                # to keep peak memory low.
-                if self._art_data:
-                    self._art_data = None
-                    gc.collect()
+            # Fetch art freshly on each draw. It is held in a local only and
+            # freed as soon as this function returns, keeping memory low (the
+            # device is heap-constrained; persisting the bytes caused OOMs).
+            art = None
+            if art_url:
+                gc.collect()
                 art = download_album_art(art_url)
-                if art:
-                    self._art_data = art
-                    gc.collect()
 
-            if self._art_data:
+            if art:
+                gc.collect()
                 try:
-                    self.tft.jpg(self._art_data, self.ART_X, self.ALBUM_ART_Y, st7789.SLOW)
+                    self.tft.jpg(art, self.ART_X, self.ALBUM_ART_Y, st7789.SLOW)
                 except Exception:
-                    self._art_data = None
+                    art = None
+                # the art bytes are released when `art` goes out of scope
 
-            if not self._art_data:
+            if not art:
                 self._draw_placeholder_art()
 
             font = vga1_8x16
