@@ -210,15 +210,19 @@ func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
 
 			// HTML checkboxes are omitted when unticked, so a panel is enabled
 			// only if its enabled_<id> key is present and "true".
+			// A ticked checkbox submits either its value or, if no value attr,
+			// the browser default "on". Accept both so the save behaves the same
+			// regardless of the form markup.
 			vals, hasKey := r.Form["enabled_"+id]
-			enabled := hasKey && len(vals) > 0 && vals[0] == "true"
+			enabled := hasKey && len(vals) > 0 && (vals[0] == "true" || vals[0] == "on")
 
 			interval := p.IntervalSeconds
 			if v, err := strconv.Atoi(r.Form.Get("interval_" + id)); err == nil && v > 0 {
 				interval = v
 			}
 
-			extendOnActive := r.Form.Get("extend_"+id) == "true"
+			extVals, extHas := r.Form["extend_"+id]
+			extendOnActive := extHas && len(extVals) > 0 && (extVals[0] == "true" || extVals[0] == "on")
 
 			order := p.DisplayOrder
 			if v, err := strconv.Atoi(r.Form.Get("order_" + id)); err == nil {
