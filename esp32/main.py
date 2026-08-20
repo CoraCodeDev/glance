@@ -4,7 +4,7 @@
 # HARDWARE: ESP32 DevKitC V4 + KMR-2.0-TFT ST7789 240x320
 # FIRMWARE: st7789_mpy
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 import time
 import network

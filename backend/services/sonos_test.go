@@ -117,14 +117,14 @@ func TestEnsureArt_ReusesUnchangedURI(t *testing.T) {
 	// First fetch for a URI produces art and records the URI (as Poll does,
 	// ensureArt leaves lastAlbumArtID to the caller).
 	uri := srv.URL + "/art.jpg"
-	id1, err := s.ensureArt(uri)
+	id1, err := s.ensureArt("", uri)
 	if err != nil {
 		t.Fatalf("ensureArt(first) error: %v", err)
 	}
 	s.lastAlbumArtID = id1
 
 	// Same URI again must reuse the cached file — no second fetch.
-	id2, err := s.ensureArt(uri)
+	id2, err := s.ensureArt("", uri)
 	if err != nil {
 		t.Fatalf("ensureArt(second) error: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestEnsureArt_ChangedURIFetchesNewArt(t *testing.T) {
 
 	// A different (new) track URI must produce a NEW art ID, not reuse stale art.
 	newURI := srv.URL + "/new.jpg"
-	id, err := s.ensureArt(newURI)
+	id, err := s.ensureArt("", newURI)
 	if err != nil {
 		t.Fatalf("ensureArt(new URI) error: %v", err)
 	}
@@ -167,16 +167,51 @@ func TestEnsureArt_ChangedURIFetchesNewArt(t *testing.T) {
 	}
 }
 
+func TestEnsureArt_ResolvesRelativeURI(t *testing.T) {
+	dir := t.TempDir()
+	s := &SonosService{artDir: dir}
+
+	// Relative art URI should be resolved against the player's base URL and
+	// downloaded from the player's HTTP server.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/getaa" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		w.Write(testArtJPEG(t))
+	}))
+	defer srv.Close()
+
+	// The httptest server acts as the "player"; its base URL (scheme://host)
+	// resolves the relative /getaa path.
+	base := srv.URL
+	id, err := s.ensureArt(base, "/getaa?s=1&u=x")
+	if err != nil {
+		t.Fatalf("ensureArt(relative) error: %v", err)
+	}
+	if id == "" {
+		t.Error("expected an art ID for a resolved relative URI")
+	}
+}
+
+func TestEnsureArt_RelativeWithoutBase(t *testing.T) {
+	s := &SonosService{artDir: t.TempDir()}
+	_, err := s.ensureArt("", "/getaa?s=1")
+	if err == nil {
+		t.Error("expected error for relative URI with no player base URL")
+	}
+}
+
 func TestEnsureArt_InvalidURI(t *testing.T) {
 	s := &SonosService{artDir: t.TempDir()}
 
-	_, err := s.ensureArt("")
+	_, err := s.ensureArt("", "")
 	if err == nil {
 		t.Error("expected error for empty URI")
 	}
-	_, err = s.ensureArt("file:///etc/passwd")
+	// A relative URI with no base is rejected.
+	_, err = s.ensureArt("", "file:///etc/passwd")
 	if err == nil {
-		t.Error("expected error for non-HTTP URI")
+		t.Error("expected error for relative non-HTTP URI with no base")
 	}
 }
 
@@ -195,7 +230,7 @@ func TestResizeFit_PreservesAspectRatio(t *testing.T) {
 	out := resizeFit(src, albumArtMaxDim)
 
 	b := out.Bounds()
-	wantW, wantH := 160, 80
+	wantW, wantH := albumArtMaxDim, albumArtMaxDim/2
 	if b.Dx() != wantW || b.Dy() != wantH {
 		t.Errorf("expected %dx%d, got %dx%d", wantW, wantH, b.Dx(), b.Dy())
 	}
