@@ -46,8 +46,8 @@ func NewRailService(configStore *glancedb.ConfigStore) *RailService {
 
 	stationCRS := configVal(configStore, "rail_station_crs", "MAN")
 	stationName := configVal(configStore, "rail_station_name", "Manchester Piccadilly")
-	username, _ := configStore.Get("rail_username")
-	password, _ := configStore.Get("rail_password")
+	username := configVal(configStore, "rail_username", "")
+	password := configVal(configStore, "rail_password", "")
 
 	return &RailService{
 		client:      &http.Client{Timeout: 10 * time.Second},
@@ -92,8 +92,8 @@ func (r *RailService) GetDepartures() (*RailData, error) {
 }
 
 func (r *RailService) fetch() (*RailData, error) {
-	username, _ := r.configStore.Get("rail_username")
-	password, _ := r.configStore.Get("rail_password")
+	username := configVal(r.configStore, "rail_username", "")
+	password := configVal(r.configStore, "rail_password", "")
 	stationCRS := configVal(r.configStore, "rail_station_crs", "MAN")
 
 	if username == "" || password == "" {
@@ -133,15 +133,15 @@ func (r *RailService) fetch() (*RailData, error) {
 
 func (r *RailService) parseResponse(body []byte) (*RailData, error) {
 	var board struct {
-		LocationName string `json:"locationName"`
-		CRS          string `json:"crs"`
+		LocationName  string `json:"locationName"`
+		CRS           string `json:"crs"`
 		TrainServices []struct {
-			STD      string `json:"std"`
-			ETD      string `json:"etd"`
-			Platform string `json:"platform"`
-			Operator string `json:"operator"`
-			ServiceID string `json:"serviceID"`
-			IsCancelled bool `json:"isCancelled"`
+			STD         string `json:"std"`
+			ETD         string `json:"etd"`
+			Platform    string `json:"platform"`
+			Operator    string `json:"operator"`
+			ServiceID   string `json:"serviceID"`
+			IsCancelled bool   `json:"isCancelled"`
 			Destination []struct {
 				LocationName string `json:"locationName"`
 			} `json:"destination"`

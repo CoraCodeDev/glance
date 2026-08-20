@@ -56,10 +56,15 @@ class NowPlayingPanel(Panel):
             art_url = s.get("album_art_url", "")
 
             if art_url and art_changed:
-                gc.collect()
+                # Free the previous art buffer before downloading the new one
+                # to keep peak memory low.
+                if self._art_data:
+                    self._art_data = None
+                    gc.collect()
                 art = download_album_art(art_url)
                 if art:
                     self._art_data = art
+                    gc.collect()
 
             if self._art_data:
                 try:
@@ -88,11 +93,6 @@ class NowPlayingPanel(Panel):
         except Exception:
             self.skip = True
 
-    def _show_stopped(self):
-        font = vga1_8x16
-        muted = st7789.color565(160, 160, 160)
-        self.tft.text(font, "Nothing playing", TEXT_X, 140, muted, st7789.BLACK)
-
     def _draw_placeholder_art(self):
         x, y = 10, self.ALBUM_ART_Y
         w, h = 120, 120
@@ -100,9 +100,6 @@ class NowPlayingPanel(Panel):
 
         self.tft.fill_rect(x, y, w, h, dark)
         self.tft.rect(x, y, w, h, st7789.color565(80, 80, 80))
-
-        note = "\x07"
-        font = vga1_8x8
 
     def _draw_progress(self, progress, duration):
         if duration <= 0:

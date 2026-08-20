@@ -4,17 +4,33 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/draw"
 	"image/jpeg"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	glancedb "github.com/CoraCodeDev/glance/db"
 	"github.com/HandyGold75/Gonos"
 	"github.com/google/uuid"
+)
+
+const (
+	// maxAlbumArtFiles caps the number of cached album art JPGs kept on disk.
+	maxAlbumArtFiles = 100
+	// albumArtMaxDim bounds the longest edge of stored album art. Sonos serves
+	// large originals (often 3000x3000+); the ESP32 only draws a 120x120 box and
+	// has limited RAM, so we downscale to keep the JPEG and its decode buffer small.
+	albumArtMaxDim = 160
+	// maxArtDownloadBytes caps the album-art payload read from the source URI so
+	// a huge/malformed response can't spike backend memory during the fetch.
+	maxArtDownloadBytes = int64(10 << 20) // 10 MB
 )
 
 type SonosTrack struct {
@@ -31,33 +47,40 @@ type SonosTrack struct {
 type SonosService struct {
 	mu              sync.RWMutex
 	currentTrack    *SonosTrack
+	lastAlbumArtID  string
 	lastAlbumArtURI string
 	artDir          string
+	configStore     *glancedb.ConfigStore
+	player          *Gonos.ZonePlayer
+	playerZone      string
 }
 
-func NewSonosService() *SonosService {
+func NewSonosService(store *glancedb.ConfigStore) *SonosService {
 	dir := os.Getenv("SONOS_ART_DIR")
 	if dir == "" {
 		dir = "data/sonos"
 	}
 	os.MkdirAll(dir, 0755)
 
-	return &SonosService{artDir: dir}
+	return &SonosService{artDir: dir, configStore: store}
 }
 
 func (s *SonosService) Poll() (*SonosTrack, error) {
-	zp, err := Gonos.DiscoverZonePlayer(3 * time.Second)
-	if err != nil || len(zp) == 0 {
-		if s.getCached() != nil {
-			return s.getCached(), nil
+	player := s.resolvePlayer()
+	if player == nil {
+		if cached := s.getCached(); cached != nil {
+			return cached, nil
 		}
 		return &SonosTrack{Playing: false}, nil
 	}
 
-	player := zp[0]
-
 	trackInfo, err := player.GetTrackInfo()
 	if err != nil {
+		// Player may have gone away — drop it and try fresh discovery next poll.
+		s.mu.Lock()
+		s.player = nil
+		s.mu.Unlock()
+
 		if cached := s.getCached(); cached != nil {
 			return cached, nil
 		}
@@ -79,19 +102,119 @@ func (s *SonosService) Poll() (*SonosTrack, error) {
 	}
 
 	s.mu.Lock()
-	if s.currentTrack != nil && s.lastAlbumArtURI != trackInfo.AlbumArtURI {
-		track.AlbumArtChanged = true
-	}
-	artID, err := s.downloadAndConvertArt(trackInfo.AlbumArtURI)
-	if err == nil && artID != "" {
-		track.AlbumArtURL = "/api/sonos/art/" + artID
+
+	// Capture the previous art ID before ensureArt may update it, so the flag
+	// reflects a real change (or first fetch) rather than comparing new-vs-new.
+	prevArtID := s.lastAlbumArtID
+
+	artID := ""
+	if track.Playing {
+		artID, err = s.ensureArt(trackInfo.AlbumArtURI)
+		if err != nil {
+			log.Printf("sonos: album art download failed: %v", err)
+		}
 	}
 
-	s.lastAlbumArtURI = trackInfo.AlbumArtURI
+	if artID != "" {
+		track.AlbumArtURL = "/api/sonos/art/" + artID
+		track.AlbumArtChanged = artChanged(prevArtID, artID)
+		s.lastAlbumArtID = artID
+	}
+
 	s.currentTrack = track
 	s.mu.Unlock()
 
 	return track, nil
+}
+
+// resolvePlayer returns a cached player if usable, otherwise (re)resolves the
+// configured zone via discovery. Returns nil if no player can be found.
+func (s *SonosService) resolvePlayer() *Gonos.ZonePlayer {
+	// If the zone selection changed (e.g. via the admin page), drop the cached
+	// player so the next poll re-resolves against the new zone, applying the
+	// change without a restart.
+	zone := s.currentZone()
+
+	s.mu.Lock()
+	if s.player != nil && s.playerZone != zone {
+		s.player = nil
+	}
+	p := s.player
+	s.mu.Unlock()
+	if p != nil {
+		return p
+	}
+
+	players, err := Gonos.DiscoverZonePlayer(3 * time.Second)
+	if err != nil || len(players) == 0 {
+		return nil
+	}
+
+	var chosen *Gonos.ZonePlayer
+	if zone != "" {
+		chosen = s.pickZone(players, zone)
+	}
+	if chosen == nil {
+		chosen = players[0]
+	}
+
+	s.mu.Lock()
+	s.player = chosen
+	s.playerZone = zone
+	s.mu.Unlock()
+	return chosen
+}
+
+// currentZone returns the zone to monitor, read live from the config store so
+// admin changes apply without a restart. Falls back to the SONOS_ZONE env var
+// and then to "" (meaning auto-select the first player).
+func (s *SonosService) currentZone() string {
+	if s.configStore != nil {
+		if val, err := s.configStore.Get("sonos_zone"); err == nil && val != "" {
+			return val
+		}
+	}
+	return os.Getenv("SONOS_ZONE")
+}
+
+// ListZones returns the zone names of all players discovered on the local
+// network, for configuration discoverability. Errors yield nil.
+func (s *SonosService) ListZones() []string {
+	players, err := Gonos.DiscoverZonePlayer(3 * time.Second)
+	if err != nil || len(players) == 0 {
+		return nil
+	}
+
+	zones := make([]string, 0, len(players))
+	for _, p := range players {
+		if name, err := p.GetZoneName(); err == nil && name != "" {
+			zones = append(zones, name)
+		}
+	}
+	return zones
+}
+
+// pickZone selects a player whose zone name or IP address matches the
+// configured zone. Returns nil if no player matches.
+func (s *SonosService) pickZone(players []*Gonos.ZonePlayer, zone string) *Gonos.ZonePlayer {
+	zone = strings.ToLower(strings.TrimSpace(zone))
+	if zone == "" {
+		return nil
+	}
+
+	for _, p := range players {
+		ip := ""
+		if info, err := p.GetZoneInfo(); err == nil {
+			ip = info.IPAddress
+		}
+		if strings.EqualFold(ip, zone) {
+			return p
+		}
+		if name, err := p.GetZoneName(); err == nil && strings.ToLower(strings.TrimSpace(name)) == zone {
+			return p
+		}
+	}
+	return nil
 }
 
 func (s *SonosService) GetArt(artID string) ([]byte, error) {
@@ -119,43 +242,162 @@ func (s *SonosService) getCached() *SonosTrack {
 	return nil
 }
 
-func (s *SonosService) downloadAndConvertArt(uri string) (string, error) {
+// ensureArt returns an art ID for the given URI. When the URI matches the art
+// we fetched last time (unchanged track), it reuses the existing cached file
+// instead of re-downloading; when it differs (different track), it fetches and
+// stores new art. Prunes old art files once the cap is reached. Returns ""
+// when downloading/converting fails.
+func (s *SonosService) ensureArt(uri string) (string, error) {
 	if uri == "" || !strings.HasPrefix(uri, "http") {
 		return "", fmt.Errorf("invalid or empty album art URI")
 	}
 
-	id := uuid.New().String()
+	// Same URI as last time, and the cached file still exists — reuse it.
+	if s.lastAlbumArtURI == uri && s.lastAlbumArtID != "" {
+		if _, err := os.Stat(s.artPath(s.lastAlbumArtID)); err == nil {
+			return s.lastAlbumArtID, nil
+		}
+	}
 
+	id := uuid.New().String()
+	if err := s.downloadAndConvertArt(uri, id); err != nil {
+		return "", err
+	}
+
+	// Remember which URI this art belongs to so a later poll on the same URI
+	// can reuse it. lastAlbumArtID is set by the caller (Poll).
+	s.lastAlbumArtURI = uri
+
+	if err := s.pruneOldArt(); err != nil {
+		log.Printf("sonos: art prune error: %v", err)
+	}
+
+	return id, nil
+}
+
+func (s *SonosService) artPath(id string) string {
+	return filepath.Join(s.artDir, id+".jpg")
+}
+
+func (s *SonosService) downloadAndConvertArt(uri, id string) error {
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Get(uri)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer resp.Body.Close()
 
-	raw, err := io.ReadAll(resp.Body)
+	// Cap how much art we'll read from the source URI to bound memory.
+	limited := io.LimitReader(resp.Body, maxArtDownloadBytes+1)
+	raw, err := io.ReadAll(limited)
 	if err != nil {
-		return "", err
+		return err
+	}
+	if int64(len(raw)) > maxArtDownloadBytes {
+		return fmt.Errorf("album art exceeds size limit")
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	artPath := filepath.Join(s.artDir, id+".jpg")
-	out, err := os.Create(artPath)
+	// Downscale to bound file size and the ESP32's decode memory requirement.
+	thumbnail := resizeFit(img, albumArtMaxDim)
+
+	out, err := os.Create(s.artPath(id))
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer out.Close()
 
-	if err := jpeg.Encode(out, img, &jpeg.Options{Quality: 85}); err != nil {
-		os.Remove(artPath)
-		return "", err
+	// Lower quality keeps the thumbnail small — 120x120 display box is plenty.
+	if err := jpeg.Encode(out, thumbnail, &jpeg.Options{Quality: 60}); err != nil {
+		os.Remove(s.artPath(id))
+		return err
 	}
 
-	return id, nil
+	return nil
+}
+
+// resizeFit returns a copy of src scaled to fit within maxDim on its longest
+// edge while preserving aspect ratio. Images already within the bounds are
+// returned unchanged (as RGB) to avoid upscaling.
+func resizeFit(src image.Image, maxDim int) *image.RGBA {
+	bounds := src.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+
+	if w <= maxDim && h <= maxDim {
+		// Already small enough — just ensure an RGB surface for JPEG encode.
+		dst := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(dst, dst.Bounds(), src, bounds.Min, draw.Src)
+		return dst
+	}
+
+	scale := float64(maxDim) / float64(w)
+	if h > w {
+		scale = float64(maxDim) / float64(h)
+	}
+
+	nw := int(float64(w) * scale)
+	nh := int(float64(h) * scale)
+
+	dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
+	for y := 0; y < nh; y++ {
+		for x := 0; x < nw; x++ {
+			sx := int(float64(x) / scale)
+			sy := int(float64(y) / scale)
+			dst.Set(x, y, src.At(sx, sy))
+		}
+	}
+	return dst
+}
+
+// pruneOldArt removes the oldest .jpg files until at most maxAlbumArtFiles
+// remain. Older files are least likely to still be referenced by the cache.
+func (s *SonosService) pruneOldArt() error {
+	entries, err := os.ReadDir(s.artDir)
+	if err != nil {
+		return err
+	}
+
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && filepath.Ext(e.Name()) == ".jpg" {
+			files = append(files, e.Name())
+		}
+	}
+
+	if len(files) <= maxAlbumArtFiles {
+		return nil
+	}
+
+	// Sort newest-first by modification time so we can keep the cap.
+	filePaths := make([]string, len(files))
+	for i, f := range files {
+		filePaths[i] = filepath.Join(s.artDir, f)
+	}
+	sort.Slice(filePaths, func(i, j int) bool {
+		fi, errI := os.Stat(filePaths[i])
+		fj, errJ := os.Stat(filePaths[j])
+		if errI != nil || errJ != nil {
+			return i < j
+		}
+		return fi.ModTime().After(fj.ModTime())
+	})
+
+	for _, f := range filePaths[maxAlbumArtFiles:] {
+		os.Remove(f)
+	}
+	return nil
+}
+
+// artChanged reports whether the current art ID should be flagged as a change
+// against the previous one. It returns true when a new art is fetched for the
+// first time (no prior ID) or when the art differs — so the ESP32 knows to
+// download and display artwork on the first track, not just on later changes.
+func artChanged(prevID, curID string) bool {
+	return prevID != curID
 }
 
 func parseSonosDuration(s string) int {

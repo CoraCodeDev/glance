@@ -1,6 +1,13 @@
 package services
 
 import (
+	"bytes"
+	"image"
+	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -28,7 +35,7 @@ func TestParseSonosDuration(t *testing.T) {
 }
 
 func TestGetArt_PathTraversal(t *testing.T) {
-	s := NewSonosService()
+	s := NewSonosService(nil)
 
 	tests := []string{
 		"../../../etc/passwd",
@@ -50,12 +57,174 @@ func TestGetArt_PathTraversal(t *testing.T) {
 }
 
 func TestGetArt_ValidUUID(t *testing.T) {
-	s := NewSonosService()
+	s := NewSonosService(nil)
 	_, err := s.GetArt("550e8400-e29b-41d4-a716-446655440000")
 	if err == nil {
 		return
 	}
 	if err.Error() == "invalid art ID" {
 		t.Errorf("valid UUID was rejected: %v", err)
+	}
+}
+
+func TestPruneOldArt(t *testing.T) {
+	dir := t.TempDir()
+	s := &SonosService{artDir: dir}
+
+	// Write more files than the cap allows.
+	for i := 0; i < maxAlbumArtFiles+5; i++ {
+		path := filepath.Join(dir, "art"+string(rune('a'+i%26))+string(rune('0'+i/10))+".jpg")
+		os.WriteFile(path, []byte("x"), 0644)
+	}
+
+	if err := s.pruneOldArt(); err != nil {
+		t.Fatalf("pruneOldArt error: %v", err)
+	}
+
+	entries, _ := os.ReadDir(dir)
+	if len(entries) > maxAlbumArtFiles {
+		t.Errorf("expected at most %d art files, got %d", maxAlbumArtFiles, len(entries))
+	}
+}
+
+// testArtJPEG returns a minimal valid 1x1 JPEG for use as album art.
+func testArtJPEG(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	if err := jpeg.Encode(&buf, img, nil); err != nil {
+		t.Fatalf("failed to encode test JPEG: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestEnsureArt_ReusesUnchangedURI(t *testing.T) {
+	dir := t.TempDir()
+
+	// A server that serves art and counts how many times it was fetched.
+	var fetches int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetches++
+		w.Write(testArtJPEG(t))
+	}))
+	defer srv.Close()
+
+	s := &SonosService{artDir: dir}
+
+	// First fetch for a URI produces art and records the URI (as Poll does,
+	// ensureArt leaves lastAlbumArtID to the caller).
+	uri := srv.URL + "/art.jpg"
+	id1, err := s.ensureArt(uri)
+	if err != nil {
+		t.Fatalf("ensureArt(first) error: %v", err)
+	}
+	s.lastAlbumArtID = id1
+
+	// Same URI again must reuse the cached file — no second fetch.
+	id2, err := s.ensureArt(uri)
+	if err != nil {
+		t.Fatalf("ensureArt(second) error: %v", err)
+	}
+	if id1 != id2 {
+		t.Errorf("expected same art ID reused for unchanged URI, got %s then %s", id1, id2)
+	}
+	if fetches != 1 {
+		t.Errorf("expected exactly 1 fetch for unchanged URI, got %d", fetches)
+	}
+}
+
+func TestEnsureArt_ChangedURIFetchesNewArt(t *testing.T) {
+	dir := t.TempDir()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(testArtJPEG(t))
+	}))
+	defer srv.Close()
+
+	s := &SonosService{artDir: dir}
+
+	// Simulate an existing cached art file and URI from a previous track.
+	s.lastAlbumArtURI = srv.URL + "/old.jpg"
+	s.lastAlbumArtID = "550e8400-e29b-41d4-a716-446655440000"
+	if err := os.WriteFile(s.artPath(s.lastAlbumArtID), []byte("stale"), 0644); err != nil {
+		t.Fatalf("failed to write stale art: %v", err)
+	}
+
+	// A different (new) track URI must produce a NEW art ID, not reuse stale art.
+	newURI := srv.URL + "/new.jpg"
+	id, err := s.ensureArt(newURI)
+	if err != nil {
+		t.Fatalf("ensureArt(new URI) error: %v", err)
+	}
+	if id == s.lastAlbumArtID {
+		t.Error("expected a NEW art ID for a changed URI, but stale art was reused")
+	}
+	if s.lastAlbumArtURI != newURI {
+		t.Errorf("expected lastAlbumArtURI to be %q, got %q", newURI, s.lastAlbumArtURI)
+	}
+}
+
+func TestEnsureArt_InvalidURI(t *testing.T) {
+	s := &SonosService{artDir: t.TempDir()}
+
+	_, err := s.ensureArt("")
+	if err == nil {
+		t.Error("expected error for empty URI")
+	}
+	_, err = s.ensureArt("file:///etc/passwd")
+	if err == nil {
+		t.Error("expected error for non-HTTP URI")
+	}
+}
+
+func TestResizeFit_Downscales(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 3000, 3000))
+	out := resizeFit(src, albumArtMaxDim)
+
+	b := out.Bounds()
+	if b.Dx() != albumArtMaxDim || b.Dy() != albumArtMaxDim {
+		t.Errorf("expected %dx%d, got %dx%d", albumArtMaxDim, albumArtMaxDim, b.Dx(), b.Dy())
+	}
+}
+
+func TestResizeFit_PreservesAspectRatio(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 4000, 2000))
+	out := resizeFit(src, albumArtMaxDim)
+
+	b := out.Bounds()
+	wantW, wantH := 160, 80
+	if b.Dx() != wantW || b.Dy() != wantH {
+		t.Errorf("expected %dx%d, got %dx%d", wantW, wantH, b.Dx(), b.Dy())
+	}
+}
+
+func TestResizeFit_WithinBoundsUnchanged(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 64, 48))
+	out := resizeFit(src, albumArtMaxDim)
+
+	b := out.Bounds()
+	if b.Dx() != 64 || b.Dy() != 48 {
+		t.Errorf("expected original 64x48 unchanged, got %dx%d", b.Dx(), b.Dy())
+	}
+}
+
+func TestArtChanged(t *testing.T) {
+	cases := []struct {
+		name   string
+		prev   string
+		cur    string
+		expect bool
+	}{
+		{"first track, no prior art", "", "abc", true},
+		{"subsequent poll, unchanged art", "abc", "abc", false},
+		{"track change, new art", "abc", "def", true},
+		{"empty current", "abc", "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := artChanged(tc.prev, tc.cur); got != tc.expect {
+				t.Errorf("artChanged(%q, %q) = %v, want %v", tc.prev, tc.cur, got, tc.expect)
+			}
+		})
 	}
 }
