@@ -9,7 +9,6 @@ import gc
 class PhotoPanel(Panel):
     def __init__(self, tft):
         super().__init__(tft)
-        self._cached = None
 
     def render(self):
         try:
@@ -17,34 +16,22 @@ class PhotoPanel(Panel):
             gc.collect()
             jpg_data = get_photo()
             if jpg_data:
-                self._cached = jpg_data
-                gc.collect()
                 try:
-                    self.tft.jpg(self._cached, 0, 0, st7789.SLOW)
+                    self.tft.jpg(jpg_data, 0, 0, st7789.SLOW)
                 except Exception:
                     gc.collect()
-                    self._show_empty()
-            elif self._cached:
+                    self._show_empty(jpg_data is not None)
+                # Free the raw JPEG bytes now the screen is drawn — holding them
+                # (plus the next prefetch) on a heap-constrained ESP32 caused OOMs.
+                del jpg_data
                 gc.collect()
-                try:
-                    self.tft.jpg(self._cached, 0, 0, st7789.SLOW)
-                except Exception:
-                    gc.collect()
-                    self._show_empty()
             else:
-                self._show_empty()
+                self._show_empty(False)
         except Exception:
             gc.collect()
-            if self._cached:
-                try:
-                    self.tft.jpg(self._cached, 0, 0, st7789.SLOW)
-                except Exception:
-                    gc.collect()
-                    self._show_empty()
-            else:
-                self._show_empty()
+            self._show_empty(False)
 
-    def _show_empty(self):
+    def _show_empty(self, _=False):
         self.tft.fill(st7789.BLACK)
         muted = st7789.color565(160, 160, 160)
 

@@ -46,6 +46,20 @@ def _log(msg, level="INFO"):
     line = "[{} {}] {}".format(buf, level, msg)
     print(line)
 
+# Freeing memory before a memory-heavy render (photo, nowplaying) prevents the
+# occasional 'memory allocation failed' OOMs. Emit a throttled free-mem report.
+_mem_last_log = 0
+
+def monitor_memory(force=False):
+    global _mem_last_log
+    now = time.ticks_ms()
+    if not force and time.ticks_diff(now, _mem_last_log) < 60000:
+        gc.collect()
+        return
+    _mem_last_log = now
+    gc.collect()
+    _log("heap free: {} bytes".format(gc.mem_free()))
+
 tft = tft_config.config(rotation=0)
 tft.init()
 tft.fill(st7789.BLACK)
@@ -332,6 +346,7 @@ def main():
 
         if panel is not None:
             _log("Panel {}/{}: {}".format(current_index + 1, len(panel_order) if panel_order else len(panels), panel.type_name()))
+            monitor_memory()
             panel.render()
             if panel.skip:
                 _log("  -> skipped")
