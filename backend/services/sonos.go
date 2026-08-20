@@ -26,10 +26,10 @@ const (
 	// maxAlbumArtFiles caps the number of cached album art JPGs kept on disk.
 	maxAlbumArtFiles = 100
 	// albumArtMaxDim bounds the longest edge of stored album art. Sonos serves
-	// large originals (often 3000x3000+); the ESP32 draws it in a wide box close
-	// to the display width, so we downscale to keep the JPEG (and its decode
-	// buffer / payload) small while staying sharp at display resolution.
-	albumArtMaxDim = 220
+	// large originals; the ESP32 is heap-constrained, so we keep art small to
+	// keep the fetch/decode memory footprint low while it upscales to the
+	// on-screen art box.
+	albumArtMaxDim = 160
 	// maxArtDownloadBytes caps the album-art payload read from the source URI so
 	// a huge/malformed response can't spike backend memory during the fetch.
 	maxArtDownloadBytes = int64(10 << 20) // 10 MB
