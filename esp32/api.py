@@ -142,6 +142,11 @@ def get_kilocode():
     return _request("GET", "/api/panel/kilocode")
 
 
+# Maximum album art payload in bytes. Protects the ESP32's limited heap from a
+# huge/malicious art response during download.
+MAX_ALBUM_ART_BYTES = 60 * 1024
+
+
 def download_album_art(art_url):
     url = config.API_HOST + art_url
     headers = {"X-API-Key": config.API_KEY}
@@ -154,6 +159,10 @@ def download_album_art(art_url):
         data = resp.content
         resp.close()
         gc.collect()
+
+        if len(data) == 0 or len(data) > MAX_ALBUM_ART_BYTES:
+            print("Album art size out of bounds:", len(data))
+            return None
         return data
     except Exception as e:
         print("Album art error:", e)

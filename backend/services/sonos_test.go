@@ -1,6 +1,9 @@
 package services
 
 import (
+	"image"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -28,7 +31,7 @@ func TestParseSonosDuration(t *testing.T) {
 }
 
 func TestGetArt_PathTraversal(t *testing.T) {
-	s := NewSonosService()
+	s := NewSonosService(nil)
 
 	tests := []string{
 		"../../../etc/passwd",
@@ -50,12 +53,95 @@ func TestGetArt_PathTraversal(t *testing.T) {
 }
 
 func TestGetArt_ValidUUID(t *testing.T) {
-	s := NewSonosService()
+	s := NewSonosService(nil)
 	_, err := s.GetArt("550e8400-e29b-41d4-a716-446655440000")
 	if err == nil {
 		return
 	}
 	if err.Error() == "invalid art ID" {
 		t.Errorf("valid UUID was rejected: %v", err)
+	}
+}
+
+func TestPruneOldArt(t *testing.T) {
+	dir := t.TempDir()
+	s := &SonosService{artDir: dir}
+
+	// Write more files than the cap allows.
+	for i := 0; i < maxAlbumArtFiles+5; i++ {
+		path := filepath.Join(dir, "art"+string(rune('a'+i%26))+string(rune('0'+i/10))+".jpg")
+		os.WriteFile(path, []byte("x"), 0644)
+	}
+
+	if err := s.pruneOldArt(); err != nil {
+		t.Fatalf("pruneOldArt error: %v", err)
+	}
+
+	entries, _ := os.ReadDir(dir)
+	if len(entries) > maxAlbumArtFiles {
+		t.Errorf("expected at most %d art files, got %d", maxAlbumArtFiles, len(entries))
+	}
+}
+
+func TestEnsureArt_ReusesUnchangedURI(t *testing.T) {
+	dir := t.TempDir()
+	s := &SonosService{artDir: dir}
+
+	// Simulate an existing cached art file for a URI we've already fetched.
+	s.lastAlbumArtID = "550e8400-e29b-41d4-a716-446655440000"
+	os.WriteFile(s.artPath(s.lastAlbumArtID), []byte("art"), 0644)
+
+	// ensureArt with a valid HTTP URI should reuse the existing cached file
+	// rather than attempting a network download.
+	id, err := s.ensureArt("http://example.com/art.jpg")
+	if err != nil {
+		t.Fatalf("ensureArt error: %v", err)
+	}
+	if id != s.lastAlbumArtID {
+		t.Errorf("expected art ID to be reused (%s), got %s", s.lastAlbumArtID, id)
+	}
+}
+
+func TestEnsureArt_InvalidURI(t *testing.T) {
+	s := &SonosService{artDir: t.TempDir()}
+
+	_, err := s.ensureArt("")
+	if err == nil {
+		t.Error("expected error for empty URI")
+	}
+	_, err = s.ensureArt("file:///etc/passwd")
+	if err == nil {
+		t.Error("expected error for non-HTTP URI")
+	}
+}
+
+func TestResizeFit_Downscales(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 3000, 3000))
+	out := resizeFit(src, albumArtMaxDim)
+
+	b := out.Bounds()
+	if b.Dx() != albumArtMaxDim || b.Dy() != albumArtMaxDim {
+		t.Errorf("expected %dx%d, got %dx%d", albumArtMaxDim, albumArtMaxDim, b.Dx(), b.Dy())
+	}
+}
+
+func TestResizeFit_PreservesAspectRatio(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 4000, 2000))
+	out := resizeFit(src, albumArtMaxDim)
+
+	b := out.Bounds()
+	wantW, wantH := 160, 80
+	if b.Dx() != wantW || b.Dy() != wantH {
+		t.Errorf("expected %dx%d, got %dx%d", wantW, wantH, b.Dx(), b.Dy())
+	}
+}
+
+func TestResizeFit_WithinBoundsUnchanged(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 64, 48))
+	out := resizeFit(src, albumArtMaxDim)
+
+	b := out.Bounds()
+	if b.Dx() != 64 || b.Dy() != 48 {
+		t.Errorf("expected original 64x48 unchanged, got %dx%d", b.Dx(), b.Dy())
 	}
 }

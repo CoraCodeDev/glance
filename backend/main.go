@@ -53,7 +53,7 @@ func main() {
 	if db != nil {
 		photoService = services.NewPhotoService(db, "data/photos")
 	}
-	sonosService := services.NewSonosService()
+	sonosService := services.NewSonosService(configStore)
 	railService := services.NewRailService(configStore)
 	calendarService := services.NewCalendarService(configStore)
 	kilocodeService := services.NewKilocodeService(configStore)
@@ -84,6 +84,7 @@ func main() {
 		r.Get("/rail", handlers.AdminRailPageHandler(configStore, Version))
 		r.Get("/calendar", handlers.AdminCalendarPageHandler(configStore, Version))
 		r.Get("/kilocode", handlers.AdminKilocodePageHandler(configStore, Version))
+		r.Get("/sonos", handlers.AdminSonosPageHandler(configStore, sonosService, Version))
 		r.Get("/photo/{id}", handlers.AdminPhotoPreviewHandler(photoService))
 
 		r.Post("/photos/upload", handlers.AdminPhotosUploadWebHandler(photoService))
@@ -95,6 +96,7 @@ func main() {
 		r.Post("/rail/update", handlers.AdminRailUpdateHandler(configStore))
 		r.Post("/calendar/update", handlers.AdminCalendarUpdateHandler(configStore))
 		r.Post("/kilocode/update", handlers.AdminKilocodeUpdateHandler(configStore))
+		r.Post("/sonos/update", handlers.AdminSonosUpdateHandler(configStore))
 	})
 
 	r.Route("/admin/api", func(r chi.Router) {

@@ -1,0 +1,48 @@
+{{define "sonos-content"}}
+<div class="page-header">
+    <h2>Sonos Now Playing Configuration</h2>
+</div>
+
+{{if .Message}}
+<div class="alert alert-success">{{.Message}}</div>
+{{end}}
+{{if .Error}}
+<div class="alert alert-error">{{.Error}}</div>
+{{end}}
+
+<div class="card">
+    <h3>Current Settings</h3>
+    {{if .SonosZone}}
+    <p><strong>Selected Zone:</strong> {{.SonosZone}}</p>
+    {{else}}
+    <p><strong>Selected Zone:</strong> <span style="color: var(--error);">Auto — using first detected player</span></p>
+    {{end}}
+    <p style="font-size: 0.85em; color: var(--dim);">Select which Sonos player to monitor. Leave blank to use the first player discovered on the network. You can enter a room name (e.g. "Kitchen") or an IP address.</p>
+</div>
+
+<div class="card">
+    <h3>Discovered Zones</h3>
+    {{if .SonosZones}}
+    <ul>
+        {{range .SonosZones}}<li>{{.}}</li>{{end}}
+    </ul>
+    <p style="font-size: 0.85em; color: var(--dim);">Players discovered on your local network. Click a name to use it — or type it into the field below.</p>
+    {{else}}
+    <p style="color: var(--error);">No Sonos players discovered on the network. Check the Sonos is powered on and on the same LAN as this server.</p>
+    {{end}}
+</div>
+
+<form action="/admin/sonos/update" method="POST" class="config-form">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <div class="form-group">
+        <label for="sonos_zone">Sonos Zone / IP</label>
+        <input type="text" id="sonos_zone" name="sonos_zone" value="{{.SonosZone}}" list="sonos-zones" placeholder="Room name or IP (blank = auto)">
+        <datalist id="sonos-zones">
+            {{range .SonosZones}}<option value="{{.}}">{{end}}
+        </datalist>
+        <small>Leave empty to auto-select the first player. Enter a specific room name or IP address to pin a player.</small>
+    </div>
+
+    <button type="submit" class="btn">Save Sonos Settings</button>
+</form>
+{{end}}

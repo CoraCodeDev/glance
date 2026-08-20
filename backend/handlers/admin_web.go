@@ -21,26 +21,28 @@ import (
 )
 
 type pageData struct {
-	Title      string
-	CSRFToken  string
-	Version    string
-	Content    template.HTML
-	Photos     []services.Photo
-	Panels     []FullPanelConfig
-	Location   string
-	Latitude   float64
-	Longitude  float64
-	StationName  string
-	StationCRS    string
-	RailUsername  string
-	RailPassword  string
+	Title          string
+	CSRFToken      string
+	Version        string
+	Content        template.HTML
+	Photos         []services.Photo
+	Panels         []FullPanelConfig
+	Location       string
+	Latitude       float64
+	Longitude      float64
+	StationName    string
+	StationCRS     string
+	RailUsername   string
+	RailPassword   string
 	CalendarICSURL string
 	CalendarName   string
 	KilocodeAPIKey string
-	Error      string
-	Message    string
-	PhotoCount int
-	PanelCount int
+	SonosZone      string
+	SonosZones     []string
+	Error          string
+	Message        string
+	PhotoCount     int
+	PanelCount     int
 }
 
 type FullPanelConfig struct {
@@ -351,8 +353,8 @@ func AdminRailPageHandler(configStore *glancedb.ConfigStore, version string) htt
 			Version:      version,
 			StationCRS:   crs,
 			StationName:  stationName,
-			RailUsername:  username,
-			RailPassword:  password,
+			RailUsername: username,
+			RailPassword: password,
 		}
 
 		if msg := r.URL.Query().Get("error"); msg != "" {
@@ -502,6 +504,57 @@ func AdminKilocodeUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerF
 		}
 		http.Redirect(w, r, "/admin/kilocode?message=Kilocode+settings+updated", http.StatusSeeOther)
 	}
+}
+
+func AdminSonosPageHandler(configStore *glancedb.ConfigStore, sonosService *services.SonosService, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		zone := loadSonosConfig(configStore)
+
+		data := &pageData{
+			Title:     "Sonos Settings",
+			CSRFToken: csrfToken(r),
+			Version:   version,
+			SonosZone: zone,
+		}
+
+		// Best-effort list of discovered zones to help fill in the selector.
+		if sonosService != nil {
+			data.SonosZones = sonosService.ListZones()
+		}
+
+		if msg := r.URL.Query().Get("error"); msg != "" {
+			data.Error = msg
+		}
+		if msg := r.URL.Query().Get("message"); msg != "" {
+			data.Message = msg
+		}
+
+		renderWithContent(w, "sonos-content", data)
+	}
+}
+
+func AdminSonosUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			log.Printf("sonos: failed to parse form: %v", err)
+		}
+		zone := strings.TrimSpace(r.FormValue("sonos_zone"))
+		if zone != "" {
+			if err := configStore.Set("sonos_zone", zone); err != nil {
+				log.Printf("sonos: failed to set zone: %v", err)
+				http.Redirect(w, r, "/admin/sonos?error=Failed+to+save+zone", http.StatusSeeOther)
+				return
+			}
+		}
+		http.Redirect(w, r, "/admin/sonos?message=Sonos+settings+updated", http.StatusSeeOther)
+	}
+}
+
+func loadSonosConfig(configStore *glancedb.ConfigStore) string {
+	if val, err := configStore.Get("sonos_zone"); err == nil {
+		return val
+	}
+	return ""
 }
 
 func loadCalendarConfig(configStore *glancedb.ConfigStore) (icsURL, name string) {
