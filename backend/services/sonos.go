@@ -45,12 +45,14 @@ type SonosTrack struct {
 }
 
 type SonosService struct {
-	mu             sync.RWMutex
-	currentTrack   *SonosTrack
-	lastAlbumArtID string
-	artDir         string
-	zone           string
-	player         *Gonos.ZonePlayer
+	mu              sync.RWMutex
+	currentTrack    *SonosTrack
+	lastAlbumArtID  string
+	lastAlbumArtURI string
+	artDir          string
+	configStore     *glancedb.ConfigStore
+	player          *Gonos.ZonePlayer
+	playerZone      string
 }
 
 func NewSonosService(store *glancedb.ConfigStore) *SonosService {
@@ -60,9 +62,7 @@ func NewSonosService(store *glancedb.ConfigStore) *SonosService {
 	}
 	os.MkdirAll(dir, 0755)
 
-	zone := configVal(store, "sonos_zone", os.Getenv("SONOS_ZONE"))
-
-	return &SonosService{artDir: dir, zone: zone}
+	return &SonosService{artDir: dir, configStore: store}
 }
 
 func (s *SonosService) Poll() (*SonosTrack, error) {
@@ -103,6 +103,10 @@ func (s *SonosService) Poll() (*SonosTrack, error) {
 
 	s.mu.Lock()
 
+	// Capture the previous art ID before ensureArt may update it, so the flag
+	// reflects a real change (or first fetch) rather than comparing new-vs-new.
+	prevArtID := s.lastAlbumArtID
+
 	artID := ""
 	if track.Playing {
 		artID, err = s.ensureArt(trackInfo.AlbumArtURI)
@@ -113,7 +117,7 @@ func (s *SonosService) Poll() (*SonosTrack, error) {
 
 	if artID != "" {
 		track.AlbumArtURL = "/api/sonos/art/" + artID
-		track.AlbumArtChanged = artChanged(s.lastAlbumArtID, artID)
+		track.AlbumArtChanged = artChanged(prevArtID, artID)
 		s.lastAlbumArtID = artID
 	}
 
@@ -126,9 +130,17 @@ func (s *SonosService) Poll() (*SonosTrack, error) {
 // resolvePlayer returns a cached player if usable, otherwise (re)resolves the
 // configured zone via discovery. Returns nil if no player can be found.
 func (s *SonosService) resolvePlayer() *Gonos.ZonePlayer {
-	s.mu.RLock()
+	// If the zone selection changed (e.g. via the admin page), drop the cached
+	// player so the next poll re-resolves against the new zone, applying the
+	// change without a restart.
+	zone := s.currentZone()
+
+	s.mu.Lock()
+	if s.player != nil && s.playerZone != zone {
+		s.player = nil
+	}
 	p := s.player
-	s.mu.RUnlock()
+	s.mu.Unlock()
 	if p != nil {
 		return p
 	}
@@ -139,8 +151,8 @@ func (s *SonosService) resolvePlayer() *Gonos.ZonePlayer {
 	}
 
 	var chosen *Gonos.ZonePlayer
-	if s.zone != "" {
-		chosen = s.pickZone(players, s.zone)
+	if zone != "" {
+		chosen = s.pickZone(players, zone)
 	}
 	if chosen == nil {
 		chosen = players[0]
@@ -148,8 +160,21 @@ func (s *SonosService) resolvePlayer() *Gonos.ZonePlayer {
 
 	s.mu.Lock()
 	s.player = chosen
+	s.playerZone = zone
 	s.mu.Unlock()
 	return chosen
+}
+
+// currentZone returns the zone to monitor, read live from the config store so
+// admin changes apply without a restart. Falls back to the SONOS_ZONE env var
+// and then to "" (meaning auto-select the first player).
+func (s *SonosService) currentZone() string {
+	if s.configStore != nil {
+		if val, err := s.configStore.Get("sonos_zone"); err == nil && val != "" {
+			return val
+		}
+	}
+	return os.Getenv("SONOS_ZONE")
 }
 
 // ListZones returns the zone names of all players discovered on the local
@@ -217,16 +242,18 @@ func (s *SonosService) getCached() *SonosTrack {
 	return nil
 }
 
-// ensureArt returns an art ID for the given URI, reusing the existing cached
-// file when the URI is unchanged, and pruning old art files once the cap is
-// reached. Returns "" when downloading/converting fails.
+// ensureArt returns an art ID for the given URI. When the URI matches the art
+// we fetched last time (unchanged track), it reuses the existing cached file
+// instead of re-downloading; when it differs (different track), it fetches and
+// stores new art. Prunes old art files once the cap is reached. Returns ""
+// when downloading/converting fails.
 func (s *SonosService) ensureArt(uri string) (string, error) {
 	if uri == "" || !strings.HasPrefix(uri, "http") {
 		return "", fmt.Errorf("invalid or empty album art URI")
 	}
 
-	// Unchanged URI — reuse the current art file, don't re-download.
-	if s.lastAlbumArtID != "" {
+	// Same URI as last time, and the cached file still exists — reuse it.
+	if s.lastAlbumArtURI == uri && s.lastAlbumArtID != "" {
 		if _, err := os.Stat(s.artPath(s.lastAlbumArtID)); err == nil {
 			return s.lastAlbumArtID, nil
 		}
@@ -236,6 +263,10 @@ func (s *SonosService) ensureArt(uri string) (string, error) {
 	if err := s.downloadAndConvertArt(uri, id); err != nil {
 		return "", err
 	}
+
+	// Remember which URI this art belongs to so a later poll on the same URI
+	// can reuse it. lastAlbumArtID is set by the caller (Poll).
+	s.lastAlbumArtURI = uri
 
 	if err := s.pruneOldArt(); err != nil {
 		log.Printf("sonos: art prune error: %v", err)

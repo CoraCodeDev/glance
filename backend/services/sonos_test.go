@@ -1,7 +1,11 @@
 package services
 
 import (
+	"bytes"
 	"image"
+	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -83,22 +87,80 @@ func TestPruneOldArt(t *testing.T) {
 	}
 }
 
+// testArtJPEG returns a minimal valid 1x1 JPEG for use as album art.
+func testArtJPEG(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	if err := jpeg.Encode(&buf, img, nil); err != nil {
+		t.Fatalf("failed to encode test JPEG: %v", err)
+	}
+	return buf.Bytes()
+}
+
 func TestEnsureArt_ReusesUnchangedURI(t *testing.T) {
 	dir := t.TempDir()
+
+	// A server that serves art and counts how many times it was fetched.
+	var fetches int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetches++
+		w.Write(testArtJPEG(t))
+	}))
+	defer srv.Close()
+
 	s := &SonosService{artDir: dir}
 
-	// Simulate an existing cached art file for a URI we've already fetched.
-	s.lastAlbumArtID = "550e8400-e29b-41d4-a716-446655440000"
-	os.WriteFile(s.artPath(s.lastAlbumArtID), []byte("art"), 0644)
-
-	// ensureArt with a valid HTTP URI should reuse the existing cached file
-	// rather than attempting a network download.
-	id, err := s.ensureArt("http://example.com/art.jpg")
+	// First fetch for a URI produces art and records the URI (as Poll does,
+	// ensureArt leaves lastAlbumArtID to the caller).
+	uri := srv.URL + "/art.jpg"
+	id1, err := s.ensureArt(uri)
 	if err != nil {
-		t.Fatalf("ensureArt error: %v", err)
+		t.Fatalf("ensureArt(first) error: %v", err)
 	}
-	if id != s.lastAlbumArtID {
-		t.Errorf("expected art ID to be reused (%s), got %s", s.lastAlbumArtID, id)
+	s.lastAlbumArtID = id1
+
+	// Same URI again must reuse the cached file — no second fetch.
+	id2, err := s.ensureArt(uri)
+	if err != nil {
+		t.Fatalf("ensureArt(second) error: %v", err)
+	}
+	if id1 != id2 {
+		t.Errorf("expected same art ID reused for unchanged URI, got %s then %s", id1, id2)
+	}
+	if fetches != 1 {
+		t.Errorf("expected exactly 1 fetch for unchanged URI, got %d", fetches)
+	}
+}
+
+func TestEnsureArt_ChangedURIFetchesNewArt(t *testing.T) {
+	dir := t.TempDir()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(testArtJPEG(t))
+	}))
+	defer srv.Close()
+
+	s := &SonosService{artDir: dir}
+
+	// Simulate an existing cached art file and URI from a previous track.
+	s.lastAlbumArtURI = srv.URL + "/old.jpg"
+	s.lastAlbumArtID = "550e8400-e29b-41d4-a716-446655440000"
+	if err := os.WriteFile(s.artPath(s.lastAlbumArtID), []byte("stale"), 0644); err != nil {
+		t.Fatalf("failed to write stale art: %v", err)
+	}
+
+	// A different (new) track URI must produce a NEW art ID, not reuse stale art.
+	newURI := srv.URL + "/new.jpg"
+	id, err := s.ensureArt(newURI)
+	if err != nil {
+		t.Fatalf("ensureArt(new URI) error: %v", err)
+	}
+	if id == s.lastAlbumArtID {
+		t.Error("expected a NEW art ID for a changed URI, but stale art was reused")
+	}
+	if s.lastAlbumArtURI != newURI {
+		t.Errorf("expected lastAlbumArtURI to be %q, got %q", newURI, s.lastAlbumArtURI)
 	}
 }
 

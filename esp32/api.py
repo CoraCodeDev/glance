@@ -156,6 +156,20 @@ def download_album_art(art_url):
         if resp.status_code != 200:
             resp.close()
             return None
+
+        # Reject oversized responses up-front from the Content-Length header
+        # (when present) so we don't buffer a huge body into the heap first.
+        # The post-read check below is the fallback for chunked/no-length.
+        content_length = 0
+        try:
+            content_length = int(resp.headers.get("Content-Length", 0))
+        except (AttributeError, ValueError, TypeError):
+            pass
+        if content_length and content_length > MAX_ALBUM_ART_BYTES:
+            print("Album art Content-Length out of bounds:", content_length)
+            resp.close()
+            return None
+
         data = resp.content
         resp.close()
         gc.collect()
