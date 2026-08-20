@@ -15,6 +15,18 @@ except Exception:
 
 _prefetch_cache = {}
 
+# Keep only the single most recent prefetch. The carousel prefetches one panel
+# ahead, and any leftover entry (e.g. a panel that got skipped) would otherwise
+# keep holding data (sometimes a full photo JPG or sonos JSON) in the heap.
+def _prefetch_put(panel_type, data):
+    if data is None:
+        return
+    # Drop whatever was cached before to free its bytes.
+    if _prefetch_cache:
+        _prefetch_cache.clear()
+        gc.collect()
+    _prefetch_cache[panel_type] = data
+
 
 def prefetch_panel(panel_type):
     """Fetch panel data in advance and cache it for the next render."""
@@ -26,9 +38,7 @@ def prefetch_panel(panel_type):
             data = _request("GET", "/api/panel/weather")
         elif panel_type == "photo":
             data = _photo_raw()
-        elif panel_type == "sonos":
-            data = _request("GET", "/api/panel/sonos")
-        elif panel_type == "nowplaying":
+        elif panel_type in ("sonos", "nowplaying"):
             data = _request("GET", "/api/panel/sonos")
         elif panel_type == "rail":
             data = _request("GET", "/api/panel/rail")
@@ -39,16 +49,21 @@ def prefetch_panel(panel_type):
         else:
             return
 
-        if data is not None:
-            _prefetch_cache[panel_type] = data
+        _prefetch_put(panel_type, data)
     except Exception:
         pass
 
 
 def _pop_prefetch(panel_type):
-    """Return cached data for a panel type and clear it."""
+    """Return cached data for a panel type and clear the cache, freeing the
+    held bytes immediately regardless of which panel it was stored under."""
     data = _prefetch_cache.get(panel_type)
-    _prefetch_cache.pop(panel_type, None)
+    if data is None:
+        # get_sonos feeds from either 'sonos' or 'nowplaying' depending on the
+        # carousel type name.
+        data = _prefetch_cache.get("nowplaying")
+    _prefetch_cache.clear()
+    gc.collect()
     return data
 
 
