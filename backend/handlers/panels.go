@@ -39,7 +39,7 @@ type SonosResponse struct {
 }
 
 type RailResponse struct {
-	StationName string              `json:"station_name"`
+	StationName string               `json:"station_name"`
 	Departures  []services.Departure `json:"departures"`
 }
 
@@ -178,11 +178,19 @@ func RailPanelHandler(railService *services.RailService) http.HandlerFunc {
 		if err != nil {
 			log.Printf("rail: GetDepartures error: %v", err)
 			w.WriteHeader(http.StatusOK)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			resp := map[string]interface{}{
 				"station_name": "unavailable",
 				"departures":   []services.Departure{},
 				"configured":   false,
-			})
+			}
+			// Distinguish "no credentials" from an upstream API failure so the
+			// admin/logs make the cause obvious.
+			if railService.IsConfigured() {
+				resp["error"] = "rail API failed: " + err.Error()
+			} else {
+				resp["error"] = "rail credentials not configured"
+			}
+			json.NewEncoder(w).Encode(resp)
 			return
 		}
 
@@ -229,10 +237,10 @@ func KilocodePanelHandler(svc *services.KilocodeService) http.HandlerFunc {
 			log.Printf("kilocode: GetProfile error: %v", err)
 			w.WriteHeader(http.StatusOK)
 			json.NewEncoder(w).Encode(map[string]interface{}{
-				"name":       "unavailable",
+				"name":        "unavailable",
 				"balance_usd": 0,
-				"plan":       "",
-				"configured": false,
+				"plan":        "",
+				"configured":  false,
 			})
 			return
 		}
