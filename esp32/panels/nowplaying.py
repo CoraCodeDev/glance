@@ -9,11 +9,13 @@ import gc
 
 
 class NowPlayingPanel(Panel):
-    ALBUM_ART_Y = 30
-    TRACK_Y = ALBUM_ART_Y + 130
+    ALBUM_ART_Y = 18
+    ART_SIZE = 200
+    ART_X = (240 - ART_SIZE) // 2  # centred horizontally, fills most of the width
+    TRACK_Y = ALBUM_ART_Y + ART_SIZE + 8
     BAR_X = 10
     BAR_W = 220
-    BAR_Y = 280
+    BAR_Y = 298
     BAR_HEIGHT = 6
     BAR_TRACK = st7789.color565(60, 60, 60)
     BAR_FILL = st7789.color565(108, 92, 231)
@@ -84,7 +86,7 @@ class NowPlayingPanel(Panel):
 
             if self._art_data:
                 try:
-                    self.tft.jpg(self._art_data, 10, self.ALBUM_ART_Y, st7789.SLOW)
+                    self.tft.jpg(self._art_data, self.ART_X, self.ALBUM_ART_Y, st7789.SLOW)
                 except Exception:
                     self._art_data = None
 
@@ -163,8 +165,8 @@ class NowPlayingPanel(Panel):
                       self.TIME_COLOUR, st7789.BLACK)
 
     def _draw_placeholder_art(self):
-        x, y = 10, self.ALBUM_ART_Y
-        w, h = 120, 120
+        x, y = self.ART_X, self.ALBUM_ART_Y
+        w, h = self.ART_SIZE, self.ART_SIZE
         dark = st7789.color565(40, 40, 40)
 
         self.tft.fill_rect(x, y, w, h, dark)
