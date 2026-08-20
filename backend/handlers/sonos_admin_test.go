@@ -57,6 +57,9 @@ func TestAdminSonosPageHandler_ShowsDiscoveryFields(t *testing.T) {
 	if !strings.Contains(body, "sonos_timeout") {
 		t.Error("expected timeout field on the page")
 	}
+	if !strings.Contains(body, "setSonosZone") {
+		t.Error("expected clickable-zone helper on the page")
+	}
 }
 
 func TestAdminSonosUpdateHandler(t *testing.T) {
