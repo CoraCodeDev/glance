@@ -17,7 +17,19 @@
     {{else}}
     <p><strong>Selected Zone:</strong> <span style="color: var(--error);">Auto — using first detected player</span></p>
     {{end}}
+    <p><strong>Discovery Method:</strong> {{if eq .SonosMethod "ip_range"}}IP range scan{{else}}SSDP (multicast){{end}}</p>
+    {{if .SonosIPRange}}<p><strong>IP Range:</strong> {{.SonosIPRange}}</p>{{end}}
+    {{if .SonosTimeout}}<p><strong>Timeout:</strong> {{.SonosTimeout}}s</p>{{end}}
     <p style="font-size: 0.85em; color: var(--dim);">Select which Sonos player to monitor. Leave blank to use the first player discovered on the network. You can enter a room name (e.g. "Kitchen") or an IP address.</p>
+</div>
+
+<div class="card">
+    <h3>Discovery</h3>
+    {{if eq .SonosMethod "ip_range"}}
+    <p style="font-size: 0.85em; color: var(--dim);"><strong>SSDP</strong> (multicast) only works when the backend runs on the host network. When running in Docker, use <strong>IP range scan</strong> — it TCP-scans your LAN subnet for Sonos players and works over the Docker bridge.</p>
+    {{else}}
+    <p style="font-size: 0.85em; color: var(--dim);">If no players are discovered while running in Docker, switch to <strong>IP range scan</strong> below.</p>
+    {{end}}
 </div>
 
 <div class="card">
@@ -28,12 +40,30 @@
     </ul>
     <p style="font-size: 0.85em; color: var(--dim);">Players discovered on your local network. Click a name to use it — or type it into the field below.</p>
     {{else}}
-    <p style="color: var(--error);">No Sonos players discovered on the network. Check the Sonos is powered on and on the same LAN as this server.</p>
+    <p style="color: var(--error);">No Sonos players discovered on the network. Check the Sonos is powered on, on the same LAN as this server, and that the discovery method/range are correct.</p>
     {{end}}
 </div>
 
 <form action="/admin/sonos/update" method="POST" class="config-form">
     <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <div class="form-group">
+        <label for="sonos_method">Discovery Method</label>
+        <select id="sonos_method" name="sonos_method">
+            <option value="ssdp" {{if eq .SonosMethod "ssdp"}}selected{{end}}>SSDP (multicast) — host network</option>
+            <option value="ip_range" {{if eq .SonosMethod "ip_range"}}selected{{end}}>IP range scan — Docker</option>
+        </select>
+        <small>SSDP works when the backend runs on the host. Use IP range scan when running in Docker.</small>
+    </div>
+    <div class="form-group">
+        <label for="sonos_ip_range">IP Range (for IP range scan)</label>
+        <input type="text" id="sonos_ip_range" name="sonos_ip_range" value="{{.SonosIPRange}}" placeholder="e.g. 192.168.1.0/24">
+        <small>CIDR of your home LAN subnet. Required when Discovery Method = IP range scan.</small>
+    </div>
+    <div class="form-group">
+        <label for="sonos_timeout">Timeout (seconds)</label>
+        <input type="number" id="sonos_timeout" name="sonos_timeout" value="{{if .SonosTimeout}}{{.SonosTimeout}}{{else}}15{{end}}" min="1" step="1">
+        <small>Per-host scan timeout. Leave blank to use the default (15s).</small>
+    </div>
     <div class="form-group">
         <label for="sonos_zone">Sonos Zone / IP</label>
         <input type="text" id="sonos_zone" name="sonos_zone" value="{{.SonosZone}}" list="sonos-zones" placeholder="Room name or IP (blank = auto)">

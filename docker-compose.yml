@@ -12,6 +12,13 @@ services:
       - WEATHER_LATITUDE=${WEATHER_LATITUDE:-53.4830}
       - WEATHER_LONGITUDE=${WEATHER_LONGITUDE:-2.2931}
       - WEATHER_LOCATION=${WEATHER_LOCATION:-Salford}
+      # Sonos discovery. SSDP multicast does not reach the host LAN from a
+      # Docker bridge network, so use ip_range (TCP scan of SONOS_IP_RANGE)
+      # when the api runs containerised.
+      - SONOS_DISCOVERY_METHOD=${SONOS_DISCOVERY_METHOD:-ip_range}
+      - SONOS_IP_RANGE=${SONOS_IP_RANGE:-192.168.1.0/24}
+      - SONOS_TIMEOUT=${SONOS_TIMEOUT:-15}
+      - SONOS_ZONE=${SONOS_ZONE:-}
     restart: unless-stopped
     depends_on:
       db:

@@ -9,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	glancedb "github.com/CoraCodeDev/glance/db"
 )
 
 func TestParseSonosDuration(t *testing.T) {
@@ -226,5 +229,44 @@ func TestArtChanged(t *testing.T) {
 				t.Errorf("artChanged(%q, %q) = %v, want %v", tc.prev, tc.cur, got, tc.expect)
 			}
 		})
+	}
+}
+
+func TestDiscoveryMethod_DefaultIsSSDP(t *testing.T) {
+	s := NewSonosService(glancedb.NewConfigStore(nil))
+	if method := s.discoveryMethod(); method != discoverSSDP {
+		t.Errorf("expected default SSDP discovery, got %v", method)
+	}
+}
+
+func TestDiscoveryMethod_IPRangeFromEnv(t *testing.T) {
+	t.Setenv("SONOS_DISCOVERY_METHOD", "ip_range")
+	s := NewSonosService(glancedb.NewConfigStore(nil))
+	if method := s.discoveryMethod(); method != discoverIPRange {
+		t.Errorf("expected ip_range discovery, got %v", method)
+	}
+}
+
+func TestDiscoveryTimeout_Defaults(t *testing.T) {
+	t.Setenv("SONOS_DISCOVERY_METHOD", "")
+	t.Setenv("SONOS_TIMEOUT", "")
+	s := NewSonosService(glancedb.NewConfigStore(nil))
+
+	if d := s.discoveryTimeout(); d != 3*time.Second {
+		t.Errorf("expected 3s default timeout, got %v", d)
+	}
+
+	t.Setenv("SONOS_DISCOVERY_METHOD", "ip_range")
+	s2 := NewSonosService(glancedb.NewConfigStore(nil))
+	if d := s2.discoveryTimeout(); d != 1*time.Second {
+		t.Errorf("expected 1s ip_range timeout, got %v", d)
+	}
+}
+
+func TestDiscoveryTimeout_FromEnv(t *testing.T) {
+	t.Setenv("SONOS_TIMEOUT", "15")
+	s := NewSonosService(glancedb.NewConfigStore(nil))
+	if d := s.discoveryTimeout(); d != 15*time.Second {
+		t.Errorf("expected 15s timeout, got %v", d)
 	}
 }

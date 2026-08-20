@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -54,6 +55,17 @@ type SonosService struct {
 	player          *Gonos.ZonePlayer
 	playerZone      string
 }
+
+// discoveryMethod is how the service finds Sonos players. SSDP (multicast)
+// is the default and works when the backend runs on the host network; when
+// running containerised (Docker bridge) SSDP multicast can't reach the LAN,
+// so ip_range (a direct TCP scan) is required.
+type discoveryMethod int
+
+const (
+	discoverSSDP discoveryMethod = iota
+	discoverIPRange
+)
 
 func NewSonosService(store *glancedb.ConfigStore) *SonosService {
 	dir := os.Getenv("SONOS_ART_DIR")
@@ -145,7 +157,7 @@ func (s *SonosService) resolvePlayer() *Gonos.ZonePlayer {
 		return p
 	}
 
-	players, err := Gonos.DiscoverZonePlayer(3 * time.Second)
+	players, err := s.discoverPlayers()
 	if err != nil || len(players) == 0 {
 		return nil
 	}
@@ -165,6 +177,48 @@ func (s *SonosService) resolvePlayer() *Gonos.ZonePlayer {
 	return chosen
 }
 
+// discoverPlayers returns the Sonos players found using the configured
+// discovery method. SSDP (multicast) requires host networking; ip_range uses
+// a TCP scan of SONOS_IP_RANGE for port 1400 and works from a Docker bridge.
+func (s *SonosService) discoverPlayers() ([]*Gonos.ZonePlayer, error) {
+	if s.discoveryMethod() == discoverIPRange {
+		cidr := configVal(s.configStore, "sonos_ip_range", os.Getenv("SONOS_IP_RANGE"))
+		if cidr == "" {
+			return nil, fmt.Errorf("SONOS_DISCOVERY_METHOD=ip_range requires SONOS_IP_RANGE")
+		}
+		return Gonos.ScanZonePlayer(cidr, s.discoveryTimeout())
+	}
+	return Gonos.DiscoverZonePlayer(s.discoveryTimeout())
+}
+
+// discoveryMethod returns how players are found, read live from the config
+// store (defaulting to SSDP). Set to "ip_range" when running containerised so
+// discovery works over the Docker bridge without host networking.
+func (s *SonosService) discoveryMethod() discoveryMethod {
+	method := configVal(s.configStore, "sonos_discovery_method", os.Getenv("SONOS_DISCOVERY_METHOD"))
+	if strings.EqualFold(method, "ip_range") {
+		return discoverIPRange
+	}
+	return discoverSSDP
+}
+
+// discoveryTimeout returns the discovery timeout in seconds, from config
+// (default 3s for SSDP; a scan dial timeout is often shorter).
+func (s *SonosService) discoveryTimeout() time.Duration {
+	secs := 0
+	if v := configVal(s.configStore, "sonos_timeout", os.Getenv("SONOS_TIMEOUT")); v != "" {
+		secs, _ = strconv.Atoi(v)
+	}
+	if secs <= 0 {
+		if s.discoveryMethod() == discoverIPRange {
+			secs = 1
+		} else {
+			secs = 3
+		}
+	}
+	return time.Duration(secs) * time.Second
+}
+
 // currentZone returns the zone to monitor, read live from the config store so
 // admin changes apply without a restart. Falls back to the SONOS_ZONE env var
 // and then to "" (meaning auto-select the first player).
@@ -180,7 +234,7 @@ func (s *SonosService) currentZone() string {
 // ListZones returns the zone names of all players discovered on the local
 // network, for configuration discoverability. Errors yield nil.
 func (s *SonosService) ListZones() []string {
-	players, err := Gonos.DiscoverZonePlayer(3 * time.Second)
+	players, err := s.discoverPlayers()
 	if err != nil || len(players) == 0 {
 		return nil
 	}
