@@ -5,12 +5,19 @@ on:
     tags:
       - "v*"
 
+# Allow only one release build per tag; supersede any queued/older run for the
+# same workflow so a re-tag doesn't cancel a build mid-push.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
     permissions:
       contents: write
       packages: write
+      actions: read
 
     steps:
       - uses: actions/checkout@v4
@@ -41,8 +48,14 @@ jobs:
             ghcr.io/${{ env.OWNER }}/glance:latest
             ghcr.io/${{ env.OWNER }}/glance:v${{ env.VERSION }}
 
+      # Create a published (non-draft) release attached to the pushed tag, so we
+      # don't leave unpublished "untagged" drafts behind.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
           name: v${{ env.VERSION }}
+          draft: false
+          prerelease: false
+          make_latest: true
           generate_release_notes: true
