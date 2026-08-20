@@ -35,10 +35,10 @@
 <div class="card">
     <h3>Discovered Zones</h3>
     {{if .SonosZones}}
-    <ul>
-        {{range .SonosZones}}<li>{{.}}</li>{{end}}
+    <ul class="zone-list">
+        {{range .SonosZones}}<li><a href="#" class="zone-link" onclick="setSonosZone('{{.}}'); return false;">{{.}}</a></li>{{end}}
     </ul>
-    <p style="font-size: 0.85em; color: var(--dim);">Players discovered on your local network. Click a name to use it — or type it into the field below.</p>
+    <p style="font-size: 0.85em; color: var(--dim);">Click a name to use it — it will fill in the zone field below. Or type it into the field manually.</p>
     {{else}}
     <p style="color: var(--error);">No Sonos players discovered on the network. Check the Sonos is powered on, on the same LAN as this server, and that the discovery method/range are correct.</p>
     {{end}}
@@ -75,4 +75,14 @@
 
     <button type="submit" class="btn">Save Sonos Settings</button>
 </form>
+
+<script>
+function setSonosZone(name) {
+    var input = document.getElementById("sonos_zone");
+    if (input) {
+        input.value = name;
+        input.focus();
+    }
+}
+</script>
 {{end}}
