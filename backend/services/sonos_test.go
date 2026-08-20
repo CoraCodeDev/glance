@@ -145,3 +145,24 @@ func TestResizeFit_WithinBoundsUnchanged(t *testing.T) {
 		t.Errorf("expected original 64x48 unchanged, got %dx%d", b.Dx(), b.Dy())
 	}
 }
+
+func TestArtChanged(t *testing.T) {
+	cases := []struct {
+		name   string
+		prev   string
+		cur    string
+		expect bool
+	}{
+		{"first track, no prior art", "", "abc", true},
+		{"subsequent poll, unchanged art", "abc", "abc", false},
+		{"track change, new art", "abc", "def", true},
+		{"empty current", "abc", "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := artChanged(tc.prev, tc.cur); got != tc.expect {
+				t.Errorf("artChanged(%q, %q) = %v, want %v", tc.prev, tc.cur, got, tc.expect)
+			}
+		})
+	}
+}

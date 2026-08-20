@@ -28,6 +28,9 @@ const (
 	// large originals (often 3000x3000+); the ESP32 only draws a 120x120 box and
 	// has limited RAM, so we downscale to keep the JPEG and its decode buffer small.
 	albumArtMaxDim = 160
+	// maxArtDownloadBytes caps the album-art payload read from the source URI so
+	// a huge/malformed response can't spike backend memory during the fetch.
+	maxArtDownloadBytes = int64(10 << 20) // 10 MB
 )
 
 type SonosTrack struct {
@@ -110,9 +113,7 @@ func (s *SonosService) Poll() (*SonosTrack, error) {
 
 	if artID != "" {
 		track.AlbumArtURL = "/api/sonos/art/" + artID
-		if s.lastAlbumArtID != "" && s.lastAlbumArtID != artID {
-			track.AlbumArtChanged = true
-		}
+		track.AlbumArtChanged = artChanged(s.lastAlbumArtID, artID)
 		s.lastAlbumArtID = artID
 	}
 
@@ -255,9 +256,14 @@ func (s *SonosService) downloadAndConvertArt(uri, id string) error {
 	}
 	defer resp.Body.Close()
 
-	raw, err := io.ReadAll(resp.Body)
+	// Cap how much art we'll read from the source URI to bound memory.
+	limited := io.LimitReader(resp.Body, maxArtDownloadBytes+1)
+	raw, err := io.ReadAll(limited)
 	if err != nil {
 		return err
+	}
+	if int64(len(raw)) > maxArtDownloadBytes {
+		return fmt.Errorf("album art exceeds size limit")
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(raw))
@@ -353,6 +359,14 @@ func (s *SonosService) pruneOldArt() error {
 		os.Remove(f)
 	}
 	return nil
+}
+
+// artChanged reports whether the current art ID should be flagged as a change
+// against the previous one. It returns true when a new art is fetched for the
+// first time (no prior ID) or when the art differs — so the ESP32 knows to
+// download and display artwork on the first track, not just on later changes.
+func artChanged(prevID, curID string) bool {
+	return prevID != curID
 }
 
 func parseSonosDuration(s string) int {
