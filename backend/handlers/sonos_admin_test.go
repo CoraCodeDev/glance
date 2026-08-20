@@ -40,12 +40,34 @@ func TestAdminSonosPageHandler_ShowsZone(t *testing.T) {
 	}
 }
 
+func TestAdminSonosPageHandler_ShowsDiscoveryFields(t *testing.T) {
+	handler := AdminSonosPageHandler(glancedb.NewConfigStore(nil), nil, "dev")
+
+	req := httptest.NewRequest("GET", "/admin/sonos", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "Discovery Method") {
+		t.Error("expected discovery method selector on the page")
+	}
+	if !strings.Contains(body, "sonos_ip_range") {
+		t.Error("expected IP range field on the page")
+	}
+	if !strings.Contains(body, "sonos_timeout") {
+		t.Error("expected timeout field on the page")
+	}
+}
+
 func TestAdminSonosUpdateHandler(t *testing.T) {
 	handler := AdminSonosUpdateHandler(glancedb.NewConfigStore(nil))
 
 	form := url.Values{}
 	form.Set("_csrf", "token")
 	form.Set("sonos_zone", "Kitchen")
+	form.Set("sonos_method", "ip_range")
+	form.Set("sonos_ip_range", "192.168.1.0/24")
+	form.Set("sonos_timeout", "15")
 
 	req := httptest.NewRequest("POST", "/admin/sonos/update", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -60,5 +82,47 @@ func TestAdminSonosUpdateHandler(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	if !strings.Contains(loc, "/admin/sonos") {
 		t.Errorf("expected redirect back to /admin/sonos, got %q", loc)
+	}
+}
+
+func TestAdminSonosUpdateHandler_InvalidMethod(t *testing.T) {
+	handler := AdminSonosUpdateHandler(glancedb.NewConfigStore(nil))
+
+	form := url.Values{}
+	form.Set("_csrf", "token")
+	form.Set("sonos_method", "bogus")
+
+	req := httptest.NewRequest("POST", "/admin/sonos/update", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 redirect, got %d", rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if !strings.Contains(loc, "error=Discovery+method") {
+		t.Errorf("expected validation error redirect, got %q", loc)
+	}
+}
+
+func TestAdminSonosUpdateHandler_InvalidTimeout(t *testing.T) {
+	handler := AdminSonosUpdateHandler(glancedb.NewConfigStore(nil))
+
+	form := url.Values{}
+	form.Set("_csrf", "token")
+	form.Set("sonos_timeout", "abc")
+
+	req := httptest.NewRequest("POST", "/admin/sonos/update", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 redirect, got %d", rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if !strings.Contains(loc, "error=Timeout") {
+		t.Errorf("expected timeout validation error redirect, got %q", loc)
 	}
 }

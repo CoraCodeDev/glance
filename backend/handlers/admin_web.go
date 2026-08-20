@@ -39,6 +39,9 @@ type pageData struct {
 	KilocodeAPIKey string
 	SonosZone      string
 	SonosZones     []string
+	SonosMethod    string
+	SonosIPRange   string
+	SonosTimeout   int
 	Error          string
 	Message        string
 	PhotoCount     int
@@ -508,13 +511,16 @@ func AdminKilocodeUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerF
 
 func AdminSonosPageHandler(configStore *glancedb.ConfigStore, sonosService *services.SonosService, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		zone := loadSonosConfig(configStore)
+		zone, method, ipRange, timeout := loadSonosConfig(configStore)
 
 		data := &pageData{
-			Title:     "Sonos Settings",
-			CSRFToken: csrfToken(r),
-			Version:   version,
-			SonosZone: zone,
+			Title:        "Sonos Settings",
+			CSRFToken:    csrfToken(r),
+			Version:      version,
+			SonosZone:    zone,
+			SonosMethod:  method,
+			SonosIPRange: ipRange,
+			SonosTimeout: timeout,
 		}
 
 		// Best-effort list of discovered zones to help fill in the selector.
@@ -539,6 +545,45 @@ func AdminSonosUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc
 			log.Printf("sonos: failed to parse form: %v", err)
 		}
 		zone := strings.TrimSpace(r.FormValue("sonos_zone"))
+		method := strings.TrimSpace(r.FormValue("sonos_method"))
+		ipRange := strings.TrimSpace(r.FormValue("sonos_ip_range"))
+		timeoutStr := strings.TrimSpace(r.FormValue("sonos_timeout"))
+
+		var timeout int
+		if timeoutStr != "" {
+			v, err := strconv.Atoi(timeoutStr)
+			if err != nil || v <= 0 {
+				http.Redirect(w, r, "/admin/sonos?error=Timeout+must+be+a+positive+number", http.StatusSeeOther)
+				return
+			}
+			timeout = v
+		}
+
+		if method != "" {
+			if method != "ssdp" && method != "ip_range" {
+				http.Redirect(w, r, "/admin/sonos?error=Discovery+method+must+be+ssdp+or+ip_range", http.StatusSeeOther)
+				return
+			}
+			if err := configStore.Set("sonos_discovery_method", method); err != nil {
+				log.Printf("sonos: failed to set method: %v", err)
+				http.Redirect(w, r, "/admin/sonos?error=Failed+to+save+method", http.StatusSeeOther)
+				return
+			}
+		}
+		if ipRange != "" {
+			if err := configStore.Set("sonos_ip_range", ipRange); err != nil {
+				log.Printf("sonos: failed to set ip range: %v", err)
+				http.Redirect(w, r, "/admin/sonos?error=Failed+to+save+IP+range", http.StatusSeeOther)
+				return
+			}
+		}
+		if timeout > 0 {
+			if err := configStore.Set("sonos_timeout", strconv.Itoa(timeout)); err != nil {
+				log.Printf("sonos: failed to set timeout: %v", err)
+				http.Redirect(w, r, "/admin/sonos?error=Failed+to+save+timeout", http.StatusSeeOther)
+				return
+			}
+		}
 		if zone != "" {
 			if err := configStore.Set("sonos_zone", zone); err != nil {
 				log.Printf("sonos: failed to set zone: %v", err)
@@ -550,11 +595,25 @@ func AdminSonosUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc
 	}
 }
 
-func loadSonosConfig(configStore *glancedb.ConfigStore) string {
+func loadSonosConfig(configStore *glancedb.ConfigStore) (zone, method, ipRange string, timeout int) {
+	method = "ssdp"
+	timeout = 0
+
 	if val, err := configStore.Get("sonos_zone"); err == nil {
-		return val
+		zone = val
 	}
-	return ""
+	if val, err := configStore.Get("sonos_discovery_method"); err == nil && val != "" {
+		method = val
+	}
+	if val, err := configStore.Get("sonos_ip_range"); err == nil {
+		ipRange = val
+	}
+	if val, err := configStore.Get("sonos_timeout"); err == nil && val != "" {
+		if v, err := strconv.Atoi(val); err == nil && v > 0 {
+			timeout = v
+		}
+	}
+	return
 }
 
 func loadCalendarConfig(configStore *glancedb.ConfigStore) (icsURL, name string) {
