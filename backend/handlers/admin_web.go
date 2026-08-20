@@ -392,16 +392,32 @@ func AdminRailUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerFunc 
 				http.Redirect(w, r, "/admin/rail?error=CRS+code+must+be+exactly+3+characters", http.StatusSeeOther)
 				return
 			}
-			configStore.Set("rail_station_crs", crs)
+			if err := configStore.Set("rail_station_crs", crs); err != nil {
+				log.Printf("rail: failed to save station crs: %v", err)
+				http.Redirect(w, r, "/admin/rail?error=Failed+to+save+station+code", http.StatusSeeOther)
+				return
+			}
 		}
 		if stationName != "" {
-			configStore.Set("rail_station_name", stationName)
+			if err := configStore.Set("rail_station_name", stationName); err != nil {
+				log.Printf("rail: failed to save station name: %v", err)
+				http.Redirect(w, r, "/admin/rail?error=Failed+to+save+station+name", http.StatusSeeOther)
+				return
+			}
 		}
 		if username != "" {
-			configStore.Set("rail_username", username)
+			if err := configStore.Set("rail_username", username); err != nil {
+				log.Printf("rail: failed to save username: %v", err)
+				http.Redirect(w, r, "/admin/rail?error=Failed+to+save+username", http.StatusSeeOther)
+				return
+			}
 		}
 		if password != "" {
-			configStore.Set("rail_password", password)
+			if err := configStore.Set("rail_password", password); err != nil {
+				log.Printf("rail: failed to save password: %v", err)
+				http.Redirect(w, r, "/admin/rail?error=Failed+to+save+password", http.StatusSeeOther)
+				return
+			}
 		}
 
 		http.Redirect(w, r, "/admin/rail?message=Rail+settings+updated", http.StatusSeeOther)
