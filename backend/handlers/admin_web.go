@@ -194,40 +194,43 @@ func AdminPanelsUpdateHandler(db *sqlx.DB) http.HandlerFunc {
 			log.Printf("panels: failed to parse form: %v", err)
 		}
 
-		// The panel form names each field by the panel's database ID, e.g.
-		// enabled_5 / interval_5 / extend_5 / order_5. We process one row per
-		// unique ID found in the submitted enabled_<id> fields.
-		seen := map[string]bool{}
-		for key, values := range r.Form {
-			if !strings.HasPrefix(key, "enabled_") {
-				continue
-			}
-			panelID := strings.TrimPrefix(key, "enabled_")
-			if panelID == "" || seen[panelID] || len(values) == 0 {
-				continue
-			}
-			seen[panelID] = true
+		// Load all panels so we can write every row exactly as the form
+		// reflects. HTML checkboxes are omitted when unticked, so absence of an
+		// enabled_<id> key means the panel is disabled (unchecked). This makes
+		// "save = what you see" reliable for enable, disable, order and interval.
+		var panels []FullPanelConfig
+		if err := db.Select(&panels, "SELECT id, type, display_order, interval_seconds, enabled, extend_on_active FROM panel_config ORDER BY display_order"); err != nil {
+			log.Printf("panels: failed to list panels in update: %v", err)
+			http.Redirect(w, r, "/admin/panels?error=Failed+to+load+panels", http.StatusSeeOther)
+			return
+		}
 
-			enabled := values[0] == "true"
+		for _, p := range panels {
+			id := p.ID
 
-			interval := 10
-			if v, err := strconv.Atoi(r.Form.Get("interval_" + panelID)); err == nil && v > 0 {
+			// HTML checkboxes are omitted when unticked, so a panel is enabled
+			// only if its enabled_<id> key is present and "true".
+			vals, hasKey := r.Form["enabled_"+id]
+			enabled := hasKey && len(vals) > 0 && vals[0] == "true"
+
+			interval := p.IntervalSeconds
+			if v, err := strconv.Atoi(r.Form.Get("interval_" + id)); err == nil && v > 0 {
 				interval = v
 			}
 
-			extendOnActive := r.Form.Get("extend_"+panelID) == "true"
+			extendOnActive := r.Form.Get("extend_"+id) == "true"
 
-			order := 0
-			if v, err := strconv.Atoi(r.Form.Get("order_" + panelID)); err == nil {
+			order := p.DisplayOrder
+			if v, err := strconv.Atoi(r.Form.Get("order_" + id)); err == nil {
 				order = v
 			}
 
 			_, err := db.Exec(
 				"UPDATE panel_config SET display_order = $1, enabled = $2, interval_seconds = $3, extend_on_active = $4 WHERE id = $5",
-				order, enabled, interval, extendOnActive, panelID,
+				order, enabled, interval, extendOnActive, id,
 			)
 			if err != nil {
-				log.Printf("panels: failed to update panel %s: %v", panelID, err)
+				log.Printf("panels: failed to update panel %s: %v", id, err)
 			}
 		}
 
