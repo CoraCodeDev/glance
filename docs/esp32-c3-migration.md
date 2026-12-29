@@ -14,14 +14,36 @@ GPIO 23 doesn't exist on C3 (max is GPIO 21). Create `tft_config_c3.py`:
 
 ```python
 # ESP32-C3: SPI(1) with C3-safe pins
-# SCK=10, MOSI=11, RST=3, CS=4, DC=0
-SPI(1, baudrate=20000000, polarity=1, phase=1, sck=Pin(10), mosi=Pin(11)),
+# SCK=4, MOSI=6, RST=3, CS=7, DC=0
+SPI(1, baudrate=20000000, polarity=1, phase=1, sck=Pin(4), mosi=Pin(6)),
 reset=Pin(3, Pin.OUT),
-cs=Pin(4, Pin.OUT),
+cs=Pin(7, Pin.OUT),
 dc=Pin(0, Pin.OUT),
 ```
 
 All proposed pins avoid the flash SPI bus (12-17), USB-JTAG (18-19), and strapping conflicts.
+
+#### Waveshare ESP32-C3-Zero wiring
+
+Wire by the silkscreen number printed on the board (Waveshare labels pads with the GPIO number directly). Solder in physical pad order, top to bottom along pads 2-11, skipping the unused pads:
+
+| Done | C3-Zero silkscreen | GPIO | LCD pin |
+|------|--------------------|------|---------|
+| ☐ | 5V | — | Do not connect |
+| ☐ | GND | — | GND |
+| ☐ | 3V3 | — | VCC |
+| ☐ | 0 | GPIO0 | DC |
+| — | 1 | GPIO1 | skip |
+| — | 2 | GPIO2 | skip (strapping pin) |
+| ☐ | 3 | GPIO3 | RST |
+| ☐ | 4 | GPIO4 | SCL |
+| — | 5 | GPIO5 | skip |
+| ☐ | 6 | GPIO6 | SDA |
+| ☐ | 7 | GPIO7 | CS |
+
+7 wires total. Everything from pad 8 (GPIO8) upward stays empty. If the LCD module has an extra BLK/LED pin, connect that one to 3V3 as an 8th wire; otherwise leave it unconnected.
+
+> **Do not use SCK=10 / MOSI=11** as in earlier drafts of this note: on the Waveshare C3-Zero, GPIO11 has no exposed pad, and GPIO10 drives the onboard WS2812 RGB LED.
 
 ### 2. Firmware
 
