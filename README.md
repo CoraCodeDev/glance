@@ -1,13 +1,26 @@
 # Glance by CoraCode
 
+![Glance in its 3D-printed enclosure](https://makerworld.bblmw.com/makerworld/model/US61f7339a8f7d75/design/c2d52ee4ba3eba14.jpg)
+
 A home dashboard on a 2.0" ST7789 IPS display powered by an ESP32, backed by a Go API server with Postgres.
+
+The 3D-printed enclosure and desk stand are on MakerWorld:
+[Glance model 3192511](https://makerworld.com/en/models/3192511-glance).
+See [`hardware/README.md`](hardware/README.md) for the bill of materials,
+print settings and assembly guide.
 
 ## Hardware
 
 | Component | Detail |
 |-----------|--------|
-| ESP32 | ESP32-WROOM-32 (DevKitC V4), 4MB flash |
+| ESP32 | ESP32-WROOM-32 (DevKitC V4), 4MB flash — or a Waveshare ESP32-C3-Zero for the printed-enclosure build (see below) |
 | Display | KMR-2.0-TFT, 2.0" IPS 240×320, ST7789V |
+| Enclosure | 3D-printed case + desk stand — [MakerWorld model](https://makerworld.com/en/models/3192511-glance), making guide in [`hardware/`](hardware/README.md) |
+
+### Downloads
+
+- Enclosure model: [MakerWorld — Glance (design 3192511)](https://makerworld.com/en/models/3192511-glance) (the `.3mf` will also land in `hardware/` in this repo — see `hardware/README.md` for its status)
+- Making instructions, BOM and print settings: [`hardware/README.md`](hardware/README.md)
 
 ## Wiring
 
@@ -20,6 +33,12 @@ A home dashboard on a 2.0" ST7789 IPS display powered by an ESP32, backed by a G
 | DC | D2 |
 | CS | D5 |
 | RST | D4 |
+
+> Building the printed enclosure with a Waveshare ESP32-C3-Zero instead?
+> Follow the C3-Zero wiring and firmware notes in
+> [`docs/esp32-c3-migration.md`](docs/esp32-c3-migration.md) and
+> `esp32/tft_config_c3.py` — that document is authoritative for C3-Zero
+> pin mapping. See also [`hardware/README.md`](hardware/README.md).
 
 ## Quick Start
 
@@ -48,7 +67,7 @@ nano config.py  # set SSID, PASSWORD, API_KEY
 
 ```bash
 cp .env.example .env
-nano .env  # set GLANCE_API_KEY
+nano .env  # set GLANCE_API_KEY and DB_PASSWORD (and ADMIN_PASSWORD on the server)
 docker compose up -d
 ```
 
@@ -63,6 +82,21 @@ mpremote cp esp32/config.py :config.py
 
 mpremote reset
 ```
+
+## Configuring Panels
+
+Once the backend is running, open the admin UI at
+`http://<your-host>:8080/admin/`:
+
+- **Panels** (`/admin/panels`): enable/disable panels, set their display
+  order and on-screen interval, and "extend on active" behaviour.
+- **Per-panel settings**: weather location, rail station, calendar feed,
+  Kilocode API key, Sonos/now-playing player, and photo upload/toggle —
+  see [`hardware/README.md`](hardware/README.md#configuring-panels) for
+  the full list.
+
+Secrets (rail credentials, API keys, calendar feed URLs) are entered in
+the admin UI or via environment variables — never commit them.
 
 ## Development
 
@@ -81,34 +115,16 @@ mpremote reset
 ```
 
 ---
-See `plans/` for the full implementation plan.
 
 ## Links
 
-- [Confluence — Glance Project Overview](https://davek.atlassian.net/wiki/spaces/GLA/pages/44695576)
-- [Confluence — Implementation Plan](https://davek.atlassian.net/wiki/spaces/GLA/pages/44859393)
-- [Jira — GLA Project Board](https://davek.atlassian.net/jira/software/projects/GLA)
+- [MakerWorld — Glance enclosure (design 3192511)](https://makerworld.com/en/models/3192511-glance)
+- [Hardware and making guide](hardware/README.md)
+- [CoraCode](https://coracode.co.uk)
+- See `plans/` for the full implementation plan, and `docs/` for ESP32-C3 migration and WiFi notes.
 
-### Epic Stories
+## Licence
 
-| Issue | Summary |
-|-------|---------|
-| [GLA-1](https://davek.atlassian.net/browse/GLA-1) | Glance Backend — Go API Server |
-| [GLA-2](https://davek.atlassian.net/browse/GLA-2) | Glance ESP32 — MicroPython Firmware |
-| [GLA-3](https://davek.atlassian.net/browse/GLA-3) | Glance Sonos — UPnP Integration |
-| [GLA-4](https://davek.atlassian.net/browse/GLA-4) | Glance Weather — Open-Meteo Integration |
-| [GLA-5](https://davek.atlassian.net/browse/GLA-5) | Glance Photos — Upload Management & Service |
-| [GLA-6](https://davek.atlassian.net/browse/GLA-6) | Glance Integration Testing |
-
-### Backend Subtask Stories (GLA-1)
-
-| Issue | Summary |
-|-------|---------|
-| [GLA-7](https://davek.atlassian.net/browse/GLA-7) | Database schema — photos & panel_config tables |
-| [GLA-8](https://davek.atlassian.net/browse/GLA-8) | Go backend core — router, auth, health, version |
-| [GLA-9](https://davek.atlassian.net/browse/GLA-9) | Panel API endpoints — weather, photo, sonos, panels list |
-| [GLA-10](https://davek.atlassian.net/browse/GLA-10) | Weather service — Open-Meteo client with caching |
-| [GLA-11](https://davek.atlassian.net/browse/GLA-11) | Photo service — upload, convert, store, serve |
-| [GLA-12](https://davek.atlassian.net/browse/GLA-12) | Admin web UI — photo management & panel config |
-| [GLA-13](https://davek.atlassian.net/browse/GLA-13) | Dockerize — Dockerfile & docker-compose |
-| [GLA-14](https://davek.atlassian.net/browse/GLA-14) | CI/CD pipeline — tests, lint, build, version tags |
+Code in this repository is MIT-licensed — see [`LICENSE`](LICENSE). The
+3D enclosure model is licensed separately (CC BY-NC-SA as published);
+see [`hardware/README.md`](hardware/README.md#licence-for-the-enclosure).
