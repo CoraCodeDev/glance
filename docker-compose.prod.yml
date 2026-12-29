@@ -9,6 +9,7 @@ services:
     environment:
       - DATABASE_URL=postgres://glance:${DB_PASSWORD}@db:5432/glance?sslmode=disable
       - GLANCE_API_KEY=${GLANCE_API_KEY}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
       - WEATHER_LATITUDE=${WEATHER_LATITUDE:-53.4830}
       - WEATHER_LONGITUDE=${WEATHER_LONGITUDE:-2.2931}
       - WEATHER_LOCATION=${WEATHER_LOCATION:-Salford}
