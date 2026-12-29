@@ -34,7 +34,8 @@ class CalendarPanel(Panel):
         self._draw()
 
     def _draw(self):
-        self.tft.fill(st7789.BLACK)
+        bg = st7789.color565(15, 23, 42)
+        self.tft.fill(bg)
         if self._cached is None:
             return
 
@@ -42,20 +43,22 @@ class CalendarPanel(Panel):
         name = data.get("name", "Calendar")
         events = data.get("events", [])
 
-        purple = st7789.color565(108, 92, 231)
-        dim = st7789.color565(160, 160, 160)
-        muted = st7789.color565(130, 130, 130)
-        white = st7789.WHITE
-        accent = st7789.color565(0, 184, 148)
+        header_bg = st7789.color565(30, 41, 59)
+        accent = st7789.color565(6, 182, 212)
+        secondary = st7789.color565(148, 163, 184)
+        white = st7789.color565(248, 250, 252)
 
         font_h = vga1_8x16
         font_s = vga1_8x8
 
-        self.tft.fill_rect(0, 0, 240, 28, purple)
-        self.tft.text(font_h, name[:28], TEXT_X, 6, white, purple)
+        if len(name) > 27:
+            name = name[:24] + "..."
+        self.tft.fill_rect(0, 0, 240, 28, header_bg)
+        self.tft.fill_rect(0, 26, 240, 2, accent)
+        self.tft.text(font_h, name, TEXT_X, 6, accent, header_bg)
 
         if len(events) == 0:
-            self.tft.text(font_h, "No upcoming events", TEXT_X, 60, dim, st7789.BLACK)
+            self.tft.text(font_h, "No upcoming events", TEXT_X, 60, secondary, bg)
             return
 
         grouped = self._group_by_date(events)
@@ -67,7 +70,7 @@ class CalendarPanel(Panel):
             if shown >= max_show:
                 break
 
-            self.tft.text(font_s, date_label, TEXT_X, y, accent, st7789.BLACK)
+            self.tft.text(font_s, date_label, TEXT_X, y, white, bg)
             y += 12
 
             for ev in day_events:
@@ -85,24 +88,26 @@ class CalendarPanel(Panel):
                     time_str = self._format_time(start)
 
                 if time_str:
-                    title_disp = title[:17] + "..." if len(title) > 18 else title
-                    self.tft.text(font_s, time_str, TEXT_X + 4, y, accent, st7789.BLACK)
-                    self.tft.text(font_s, title_disp, TEXT_X + 52, y, white, st7789.BLACK)
+                    title_disp = title[:18] + "..." if len(title) > 21 else title
+                    self.tft.text(font_s, time_str, TEXT_X + 4, y, secondary, bg)
+                    self.tft.text(font_s, title_disp, TEXT_X + 52, y, white, bg)
                 else:
-                    title_disp = title[:23] + "..." if len(title) > 24 else title
-                    self.tft.text(font_s, title_disp, TEXT_X + 4, y, white, st7789.BLACK)
+                    title_disp = title[:24] + "..." if len(title) > 27 else title
+                    self.tft.text(font_s, title_disp, TEXT_X + 4, y, white, bg)
 
                 y += 12
 
                 if location:
-                    self.tft.text(font_s, location[:28], TEXT_X + 8, y, muted, st7789.BLACK)
+                    if len(location) > 26:
+                        location = location[:23] + "..."
+                    self.tft.text(font_s, location, TEXT_X + 8, y, secondary, bg)
                     y += 12
 
                 shown += 1
 
             y += 4
             if shown < max_show:
-                self.tft.hline(TEXT_X, y, 220, st7789.color565(40, 40, 40))
+                self.tft.hline(TEXT_X, y, 220, st7789.color565(51, 65, 85))
                 y += 8
 
     def _group_by_date(self, events):

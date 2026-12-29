@@ -32,8 +32,10 @@ class PhotoPanel(Panel):
             self._show_empty(False)
 
     def _show_empty(self, _=False):
-        self.tft.fill(st7789.BLACK)
-        muted = st7789.color565(160, 160, 160)
+        bg = st7789.color565(15, 23, 42)
+        self.tft.fill(bg)
+        primary = st7789.color565(248, 250, 252)
+        secondary = st7789.color565(148, 163, 184)
 
-        self.tft.text(vga1_8x16, "No photos", 10, 120, muted, st7789.BLACK)
-        self.tft.text(vga1_8x8, "Upload in admin web UI", 10, 145, st7789.color565(140, 140, 140), st7789.BLACK)
+        self.tft.text(vga1_8x16, "No photos", 10, 120, primary, bg)
+        self.tft.text(vga1_8x8, "Upload in admin web UI", 10, 145, secondary, bg)

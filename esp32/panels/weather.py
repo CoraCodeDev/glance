@@ -6,14 +6,15 @@ from fonts import vga1_8x16, vga2_16x32
 
 
 class WeatherPanel(Panel):
-    YELLOW = st7789.color565(255, 200, 0)
-    ORANGE = st7789.color565(255, 150, 0)
-    GREY = st7789.color565(180, 180, 180)
-    DARK_GREY = st7789.color565(130, 130, 130)
-    BLUE = st7789.color565(50, 150, 255)
-    WHITE = st7789.color565(255, 255, 255)
+    # CoraCode palette: sun/lightning amber, clouds secondary, rain accent.
+    BG = st7789.color565(15, 23, 42)
+    YELLOW = st7789.color565(251, 191, 36)
+    GREY = st7789.color565(148, 163, 184)
+    DARK_GREY = st7789.color565(51, 65, 85)
+    BLUE = st7789.color565(6, 182, 212)
+    WHITE = st7789.color565(248, 250, 252)
 
-    GREY_TEXT = st7789.color565(160, 160, 160)
+    GREY_TEXT = st7789.color565(148, 163, 184)
 
     ICON_X = 160
     ICON_Y = 20
@@ -23,7 +24,7 @@ class WeatherPanel(Panel):
         self._cached = None
 
     def render(self):
-        self.tft.fill(st7789.BLACK)
+        self.tft.fill(self.BG)
 
         try:
             from api import get_weather
@@ -46,22 +47,28 @@ class WeatherPanel(Panel):
 
     def _draw(self):
         if not self._cached:
-            self.tft.text(vga1_8x16, "No weather data", TEXT_X, 100, self.GREY_TEXT, st7789.BLACK)
+            self.tft.text(vga1_8x16, "No weather data", TEXT_X, 100, self.GREY_TEXT, self.BG)
             return
 
         c = self._cached
 
-        self.tft.text(vga2_16x32, "{:.0f}C".format(c['temp']), TEXT_X, 15, st7789.WHITE, st7789.BLACK)
+        self.tft.text(vga2_16x32, "{:.0f}C".format(c['temp']), TEXT_X, 15, self.WHITE, self.BG)
 
-        self.tft.text(vga1_8x16, c['cond'], TEXT_X, 60, self.GREY_TEXT, st7789.BLACK)
+        cond = c['cond']
+        if len(cond) > 27:
+            cond = cond[:24] + "..."
+        self.tft.text(vga1_8x16, cond, TEXT_X, 60, self.GREY_TEXT, self.BG)
 
-        self.tft.text(vga1_8x16, c['loc'], TEXT_X, 85, st7789.color565(108, 92, 231), st7789.BLACK)
+        loc = c['loc']
+        if len(loc) > 27:
+            loc = loc[:24] + "..."
+        self.tft.text(vga1_8x16, loc, TEXT_X, 85, st7789.color565(6, 182, 212), self.BG)
 
         if c['high'] and c['low']:
             self.tft.text(
                 vga1_8x16,
                 "H:{:.0f}  L:{:.0f}".format(c['high'], c['low']),
-                TEXT_X, 115, st7789.WHITE, st7789.BLACK,
+                TEXT_X, 115, self.WHITE, self.BG,
             )
 
         if not self._try_jpg_icon(c['icon']):
@@ -83,11 +90,11 @@ class WeatherPanel(Panel):
         x, y = self.ICON_X, self.ICON_Y
         if icon_code == "sun":
             self.tft.fill_circle(x + 20, y + 20, 18, self.YELLOW)
-            self.tft.fill_circle(x + 20, y + 20, 14, self.ORANGE)
+            self.tft.fill_circle(x + 20, y + 20, 14, self.YELLOW)
             self.tft.fill_circle(x + 20, y + 20, 12, self.YELLOW)
         elif icon_code == "partly-cloudy":
             self.tft.fill_circle(x + 10, y + 10, 10, self.YELLOW)
-            self.tft.fill_circle(x + 10, y + 10, 7, self.ORANGE)
+            self.tft.fill_circle(x + 10, y + 10, 7, self.YELLOW)
             self.tft.fill_circle(x + 8, y + 22, 10, self.GREY)
             self.tft.fill_circle(x + 24, y + 20, 12, self.GREY)
             self.tft.fill_rect(x + 2, y + 20, 40, 16, self.GREY)
@@ -127,16 +134,16 @@ class WeatherPanel(Panel):
         from fonts import vga1_8x8, vga1_8x16
 
         y_top = 155
-        self.tft.fill_rect(0, 313, 240, 7, st7789.BLACK)
-        self.tft.fill_rect(0, 155, 240, 2, st7789.color565(50, 50, 50))
+        self.tft.fill_rect(0, 313, 240, 7, self.BG)
+        self.tft.fill_rect(0, 155, 240, 2, st7789.color565(51, 65, 85))
 
         blocks = [
             {'x': 8,  'day': forecast[1] if len(forecast) > 1 else None},
             {'x': 128, 'day': forecast[2] if len(forecast) > 2 else None},
         ]
 
-        muted = st7789.color565(130, 130, 130)
-        grey = st7789.color565(160, 160, 160)
+        muted = st7789.color565(148, 163, 184)
+        grey = st7789.color565(248, 250, 252)
 
         for b in blocks:
             if b['day'] is None:
@@ -145,21 +152,27 @@ class WeatherPanel(Panel):
             x = b['x']
 
             label = d.get('label', '')
+            label_budget = (232 - (x + 30)) // 8
+            if len(label) > label_budget:
+                if label_budget > 3:
+                    label = label[:label_budget - 3] + "..."
+                else:
+                    label = label[:label_budget]
             high = d.get('high', 0)
             low = d.get('low', 0)
             icon = d.get('icon', 'cloud')
 
-            self.tft.text(vga1_8x16, label, x + 30, y_top + 20, muted, st7789.BLACK)
+            self.tft.text(vga1_8x16, label, x + 30, y_top + 20, muted, self.BG)
 
             hl = "{:.0f} / {:.0f}".format(high, low)
-            self.tft.text(vga1_8x8, hl, x + 22, y_top + 45, grey, st7789.BLACK)
+            self.tft.text(vga1_8x8, hl, x + 22, y_top + 45, grey, self.BG)
 
             self._draw_forecast_icon(x + 28, y_top + 60, icon)
 
     def _draw_forecast_icon(self, x, y, icon_code):
         if icon_code == "sun":
-            self.tft.fill_circle(x + 16, y + 16, 14, st7789.color565(255, 200, 0))
-            self.tft.fill_circle(x + 16, y + 16, 10, st7789.color565(255, 160, 0))
+            self.tft.fill_circle(x + 16, y + 16, 14, self.YELLOW)
+            self.tft.fill_circle(x + 16, y + 16, 10, self.YELLOW)
         elif icon_code == "cloud" or icon_code == "partly-cloudy":
             self.tft.fill_circle(x + 8, y + 20, 10, self.GREY)
             self.tft.fill_circle(x + 22, y + 18, 12, self.GREY)

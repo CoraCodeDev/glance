@@ -17,10 +17,11 @@ class NowPlayingPanel(Panel):
     BAR_W = 220
     BAR_Y = 298
     BAR_HEIGHT = 6
-    BAR_TRACK = st7789.color565(60, 60, 60)
-    BAR_FILL = st7789.color565(108, 92, 231)
+    BG = st7789.color565(15, 23, 42)
+    BAR_TRACK = st7789.color565(51, 65, 85)
+    BAR_FILL = st7789.color565(6, 182, 212)
     TIME_Y = 0  # set in __init__ from BAR_Y + BAR_HEIGHT
-    TIME_COLOUR = st7789.color565(180, 180, 180)
+    TIME_COLOUR = st7789.color565(148, 163, 184)
 
     def __init__(self, tft):
         super().__init__(tft)
@@ -57,7 +58,7 @@ class NowPlayingPanel(Panel):
             self._update_progress()
 
     def _draw(self, s):
-        self.tft.fill(st7789.BLACK)
+        self.tft.fill(self.BG)
         self._last_poll = time.ticks_ms()
 
         try:
@@ -91,16 +92,23 @@ class NowPlayingPanel(Panel):
 
             font = vga1_8x16
             small = vga1_8x8
+            secondary = st7789.color565(148, 163, 184)
 
-            self.tft.text(font, title[:24], TEXT_X, self.TRACK_Y,
-                          st7789.WHITE, st7789.BLACK)
+            if len(title) > 27:
+                title = title[:24] + "..."
+            self.tft.text(font, title, TEXT_X, self.TRACK_Y,
+                          st7789.color565(248, 250, 252), self.BG)
 
-            self.tft.text(small, artist[:30], TEXT_X, self.TRACK_Y + 20,
-                          st7789.color565(160, 160, 160), st7789.BLACK)
+            if len(artist) > 27:
+                artist = artist[:24] + "..."
+            self.tft.text(small, artist, TEXT_X, self.TRACK_Y + 20,
+                          secondary, self.BG)
 
             if album:
-                self.tft.text(small, album[:30], TEXT_X, self.TRACK_Y + 35,
-                              st7789.color565(130, 130, 130), st7789.BLACK)
+                if len(album) > 27:
+                    album = album[:24] + "..."
+                self.tft.text(small, album, TEXT_X, self.TRACK_Y + 35,
+                              secondary, self.BG)
 
             self._draw_progress(progress, duration)
 
@@ -130,9 +138,9 @@ class NowPlayingPanel(Panel):
     def _clear_progress(self):
         # The region we draw: the bar plus the time text line below it.
         self.tft.fill_rect(self.BAR_X, self.BAR_Y,
-                           self.BAR_W, self.BAR_HEIGHT, st7789.BLACK)
+                           self.BAR_W, self.BAR_HEIGHT, self.BG)
         self.tft.fill_rect(self.BAR_X, self.TIME_Y,
-                           self.BAR_W, 8, st7789.BLACK)
+                           self.BAR_W, 8, self.BG)
 
     def _draw_progress(self, progress, duration):
         if duration <= 0:
@@ -158,12 +166,12 @@ class NowPlayingPanel(Panel):
         )
 
         self.tft.text(vga1_8x8, time_str, bar_x, self.TIME_Y,
-                      self.TIME_COLOUR, st7789.BLACK)
+                      self.TIME_COLOUR, self.BG)
 
     def _draw_placeholder_art(self):
         x, y = self.ART_X, self.ALBUM_ART_Y
         w, h = self.ART_SIZE, self.ART_SIZE
-        dark = st7789.color565(40, 40, 40)
+        dark = st7789.color565(30, 41, 59)
 
         self.tft.fill_rect(x, y, w, h, dark)
-        self.tft.rect(x, y, w, h, st7789.color565(80, 80, 80))
+        self.tft.rect(x, y, w, h, st7789.color565(51, 65, 85))

@@ -8,7 +8,7 @@ import config
 
 
 class ClockPanel(Panel):
-    NAVY = st7789.color565(15, 15, 22)
+    BG = st7789.color565(15, 23, 42)
 
     def __init__(self, tft):
         super().__init__(tft)
@@ -24,11 +24,11 @@ class ClockPanel(Panel):
         self._draw()
 
     def _draw(self):
-        accent = st7789.color565(108, 92, 231)
-        muted = st7789.color565(160, 160, 160)
-        dim = st7789.color565(100, 100, 100)
+        accent = st7789.color565(6, 182, 212)
+        primary = st7789.color565(248, 250, 252)
+        muted = st7789.color565(148, 163, 184)
 
-        self.tft.fill(self.NAVY)
+        self.tft.fill(self.BG)
 
         now = time.time() + (config.TZ_OFFSET * 3600)
         lt = time.localtime(now)
@@ -37,7 +37,7 @@ class ClockPanel(Panel):
         mm = "{:02d}".format(lt[4])
         time_str = "{}:{}".format(hh, mm)
 
-        self.tft.text(vga2_16x32, time_str, 80, 60, st7789.WHITE, self.NAVY)
+        self.tft.text(vga2_16x32, time_str, 80, 60, primary, self.BG)
 
         days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
         dow = days[lt[6]]
@@ -45,11 +45,12 @@ class ClockPanel(Panel):
         day = "{:02d}".format(lt[2])
         date_str = "{} {}/{}".format(dow, day, month)
 
-        self.tft.text(vga1_8x16, date_str, 76, 108, muted, self.NAVY)
+        date_x = (240 - len(date_str) * 8) // 2
+        self.tft.text(vga1_8x16, date_str, date_x, 108, muted, self.BG)
 
         self.tft.fill_rect(30, 155, 180, 2, accent)
 
-        self.tft.text(vga1_8x16, "Today", 92, 170, accent, self.NAVY)
+        self.tft.text(vga1_8x16, "Today", 92, 170, accent, self.BG)
 
         today_str = "{:04d}{:02d}{:02d}".format(lt[0], lt[1], lt[2])
         today_events = []
@@ -60,7 +61,7 @@ class ClockPanel(Panel):
                     today_events.append(ev)
 
         if len(today_events) == 0:
-            self.tft.text(vga1_8x8, "No events today", 60, 200, dim, self.NAVY)
+            self.tft.text(vga1_8x8, "No events today", 60, 200, muted, self.BG)
             return
 
         y = 195
@@ -78,10 +79,10 @@ class ClockPanel(Panel):
                 prefix = time_str + "  "
 
             line = prefix + title
-            if len(line) > 25:
-                line = line[:25] + "..."
+            if len(line) > 27:
+                line = line[:24] + "..."
 
-            self.tft.text(vga1_8x8, line, TEXT_X, y, muted, self.NAVY)
+            self.tft.text(vga1_8x8, line, TEXT_X, y, primary, self.BG)
             y += 14
 
     def _format_time(self, raw):
