@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ type KilocodeService struct {
 	client      *http.Client
 	configStore *glancedb.ConfigStore
 	apiKey      string
+	apiBase     string
 
 	mu       sync.RWMutex
 	cache    *KilocodeData
@@ -37,6 +39,7 @@ func NewKilocodeService(configStore *glancedb.ConfigStore) *KilocodeService {
 		client:      &http.Client{Timeout: 10 * time.Second},
 		configStore: configStore,
 		apiKey:      apiKey,
+		apiBase:     "https://api.kilo.ai",
 		ttl:         5 * time.Minute,
 	}
 }
@@ -84,11 +87,23 @@ func (s *KilocodeService) fetch() (*KilocodeData, error) {
 	}
 
 	profile, err := s.fetchProfile()
-	if err != nil {
-		return nil, err
-	}
+	balance, balanceOK := s.fetchBalance()
 
-	balance := s.fetchBalance()
+	if err != nil {
+		// Some credentials (e.g. personal access tokens scoped to gateway
+		// inference) may be accepted by the balance endpoint but rejected
+		// by the profile endpoint. The balance is the panel's main value,
+		// so fall back to balance-only rather than blanking the panel.
+		if !balanceOK {
+			return nil, err
+		}
+		log.Printf("kilocode: profile fetch failed (%v); showing balance only", err)
+		return &KilocodeData{
+			BalanceUSD: balance,
+			Plan:       "personal",
+			Configured: true,
+		}, nil
+	}
 
 	return &KilocodeData{
 		Name:       profile.Name,
@@ -104,7 +119,7 @@ func (s *KilocodeService) fetchProfile() (*struct {
 	Email string
 	Plan  string
 }, error) {
-	req, err := http.NewRequest("GET", "https://api.kilo.ai/api/profile", nil)
+	req, err := http.NewRequest("GET", s.apiBase+"/api/profile", nil)
 	if err != nil {
 		return nil, fmt.Errorf("kilocode request failed: %w", err)
 	}
@@ -162,35 +177,35 @@ func (s *KilocodeService) fetchProfile() (*struct {
 	return profile, nil
 }
 
-func (s *KilocodeService) fetchBalance() float64 {
-	req, err := http.NewRequest("GET", "https://api.kilo.ai/api/profile/balance", nil)
+func (s *KilocodeService) fetchBalance() (float64, bool) {
+	req, err := http.NewRequest("GET", s.apiBase+"/api/profile/balance", nil)
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	req.Header.Set("Authorization", "Bearer "+s.apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return 0
+		return 0, false
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return 0
+		return 0, false
 	}
 
 	var result struct {
 		Balance float64 `json:"balance"`
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
-		return 0
+		return 0, false
 	}
 
-	return result.Balance
+	return result.Balance, true
 }
