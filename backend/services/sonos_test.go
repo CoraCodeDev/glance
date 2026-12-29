@@ -2,12 +2,15 @@ package services
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -303,5 +306,100 @@ func TestDiscoveryTimeout_FromEnv(t *testing.T) {
 	s := NewSonosService(glancedb.NewConfigStore(nil))
 	if d := s.discoveryTimeout(); d != 15*time.Second {
 		t.Errorf("expected 15s timeout, got %v", d)
+	}
+}
+
+func clearSonosDiscoveryEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("SONOS_DISCOVERY_METHOD", "")
+	t.Setenv("SONOS_TIMEOUT", "")
+	t.Setenv("SONOS_IP_RANGE", "")
+	t.Setenv("SONOS_ZONE", "")
+}
+
+func TestListZones_CoalescesConcurrentScans(t *testing.T) {
+	clearSonosDiscoveryEnv(t)
+
+	var calls int32
+	s := &SonosService{}
+	s.discoverZonesFn = func() ([]string, error) {
+		atomic.AddInt32(&calls, 1)
+		time.Sleep(100 * time.Millisecond)
+		return []string{"Kitchen"}, nil
+	}
+
+	const n = 8
+	results := make([][]string, n)
+	var wg sync.WaitGroup
+	wg.Add(n)
+	for i := 0; i < n; i++ {
+		go func(idx int) {
+			defer wg.Done()
+			results[idx] = s.ListZones()
+		}(i)
+	}
+	wg.Wait()
+
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Errorf("expected underlying scan called exactly once, got %d", got)
+	}
+	for i, r := range results {
+		if len(r) != 1 || r[0] != "Kitchen" {
+			t.Errorf("goroutine %d: expected [Kitchen], got %v", i, r)
+		}
+	}
+}
+
+func TestListZones_CachesWithinTTL(t *testing.T) {
+	clearSonosDiscoveryEnv(t)
+
+	var calls int32
+	s := &SonosService{}
+	s.discoverZonesFn = func() ([]string, error) {
+		atomic.AddInt32(&calls, 1)
+		return []string{"Kitchen"}, nil
+	}
+
+	if got := s.ListZones(); len(got) != 1 || got[0] != "Kitchen" {
+		t.Fatalf("first call: expected [Kitchen], got %v", got)
+	}
+	if got := s.ListZones(); len(got) != 1 || got[0] != "Kitchen" {
+		t.Fatalf("second call: expected [Kitchen], got %v", got)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Errorf("expected 1 underlying call within TTL, got %d", got)
+	}
+
+	// Force expiry, then the next call must rescan.
+	s.zonesMu.Lock()
+	s.zonesExpires = time.Now().Add(-time.Second)
+	s.zonesMu.Unlock()
+
+	if got := s.ListZones(); len(got) != 1 || got[0] != "Kitchen" {
+		t.Fatalf("after expiry: expected [Kitchen], got %v", got)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Errorf("expected 2 underlying calls after expiry, got %d", got)
+	}
+}
+
+func TestListZones_ErrorResultCachedAsEmpty(t *testing.T) {
+	clearSonosDiscoveryEnv(t)
+
+	var calls int32
+	s := &SonosService{}
+	s.discoverZonesFn = func() ([]string, error) {
+		atomic.AddInt32(&calls, 1)
+		return nil, errors.New("discovery failed")
+	}
+
+	if got := s.ListZones(); len(got) != 0 {
+		t.Errorf("expected empty result on error, got %v", got)
+	}
+	if got := s.ListZones(); len(got) != 0 {
+		t.Errorf("expected empty result on cached error, got %v", got)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Errorf("expected error result cached (1 underlying call), got %d", got)
 	}
 }

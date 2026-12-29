@@ -34,14 +34,7 @@
 
 <div class="card">
     <h3>Discovered Zones</h3>
-    {{if .SonosZones}}
-    <ul class="zone-list">
-        {{range .SonosZones}}<li><a href="#" class="zone-link" onclick="setSonosZone('{{.}}'); return false;">{{.}}</a></li>{{end}}
-    </ul>
-    <p style="font-size: 0.85em; color: var(--dim);">Click a name to use it — it will fill in the zone field below. Or type it into the field manually.</p>
-    {{else}}
-    <p style="color: var(--error);">No Sonos players discovered on the network. Check the Sonos is powered on, on the same LAN as this server, and that the discovery method/range are correct.</p>
-    {{end}}
+    <div id="sonos-discovered-zones"><p>Scanning for Sonos players…</p></div>
 </div>
 
 <form action="/admin/sonos/update" method="POST" class="config-form">
@@ -68,7 +61,6 @@
         <label for="sonos_zone">Sonos Zone / IP</label>
         <input type="text" id="sonos_zone" name="sonos_zone" value="{{.SonosZone}}" list="sonos-zones" placeholder="Room name or IP (blank = auto)">
         <datalist id="sonos-zones">
-            {{range .SonosZones}}<option value="{{.}}">{{end}}
         </datalist>
         <small>Leave empty to auto-select the first player. Enter a specific room name or IP address to pin a player.</small>
     </div>
@@ -84,5 +76,100 @@ function setSonosZone(name) {
         input.focus();
     }
 }
+
+document.addEventListener("DOMContentLoaded", function () {
+    var container = document.getElementById("sonos-discovered-zones");
+    if (!container) {
+        return;
+    }
+
+    function clearContainer() {
+        while (container.firstChild) {
+            container.removeChild(container.firstChild);
+        }
+    }
+
+    function showNoZones() {
+        clearContainer();
+        var p = document.createElement("p");
+        p.setAttribute("style", "color: var(--error);");
+        p.textContent = "No Sonos players discovered on the network. Check the Sonos is powered on, on the same LAN as this server, and that the discovery method/range are correct.";
+        container.appendChild(p);
+    }
+
+    var controller = null;
+    var timer = null;
+    var fetchOptions = {};
+    if (typeof AbortController !== "undefined") {
+        controller = new AbortController();
+        fetchOptions.signal = controller.signal;
+        timer = setTimeout(function () {
+            controller.abort();
+        }, 60000);
+    }
+
+    function stopTimer() {
+        if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    }
+
+    fetch("/admin/sonos/zones", fetchOptions)
+        .then(function (resp) {
+            stopTimer();
+            if (!resp.ok) {
+                showNoZones();
+                return null;
+            }
+            return resp.json();
+        })
+        .then(function (data) {
+            if (!data) {
+                return;
+            }
+            var zones = data.zones;
+            if (!zones || zones.length === 0) {
+                showNoZones();
+                return;
+            }
+            clearContainer();
+
+            var ul = document.createElement("ul");
+            ul.setAttribute("class", "zone-list");
+            var datalist = document.getElementById("sonos-zones");
+
+            zones.forEach(function (name) {
+                var li = document.createElement("li");
+                var a = document.createElement("a");
+                a.setAttribute("href", "#");
+                a.setAttribute("class", "zone-link");
+                a.textContent = name;
+                a.addEventListener("click", function (event) {
+                    event.preventDefault();
+                    setSonosZone(name);
+                });
+                li.appendChild(a);
+                ul.appendChild(li);
+
+                if (datalist) {
+                    var option = document.createElement("option");
+                    option.value = name;
+                    datalist.appendChild(option);
+                }
+            });
+
+            container.appendChild(ul);
+
+            var hint = document.createElement("p");
+            hint.setAttribute("style", "font-size: 0.85em; color: var(--dim);");
+            hint.textContent = "Click a name to use it — it will fill in the zone field below. Or type it into the field manually.";
+            container.appendChild(hint);
+        })
+        .catch(function () {
+            stopTimer();
+            showNoZones();
+        });
+});
 </script>
 {{end}}
