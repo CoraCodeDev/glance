@@ -1,15 +1,27 @@
 :root {
-    --bg: #0f0f0f;
-    --bg-card: #1a1a1a;
-    --bg-input: #2a2a2a;
-    --text: #e0e0e0;
-    --text-muted: #888;
-    --accent: #6c5ce7;
-    --accent-hover: #7d6ff0;
-    --danger: #e17055;
-    --danger-hover: #f07b60;
-    --success: #00b894;
-    --border: #333;
+    color-scheme: dark;
+    /* CoraCode palette (GLA-47). Canonical tokens: */
+    --bg-primary: #0f172a;
+    --bg-secondary: #1e293b;
+    --bg-input: #0f172a;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --accent: #06b6d4;
+    --accent-hover: #0891b2;
+    --danger: #f87171;
+    /* Derived: one step darker than danger, mirroring accent -> accent-hover. */
+    --danger-hover: #ef4444;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --border: #334155;
+    /* Legacy aliases kept so existing templates keep working unchanged. */
+    --bg: var(--bg-primary);
+    --bg-card: var(--bg-secondary);
+    --text: var(--text-primary);
+    --text-muted: var(--text-secondary);
+    /* Templates reference these inline; they were previously undefined. */
+    --error: var(--danger);
+    --dim: var(--text-secondary);
 }
 
 * {
@@ -20,15 +32,15 @@
 
 body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--bg-primary);
+    color: var(--text-primary);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
 }
 
 header {
-    background: var(--bg-card);
+    background: var(--bg-secondary);
     border-bottom: 1px solid var(--border);
     padding: 1rem 2rem;
     display: flex;
@@ -41,23 +53,27 @@ header {
 header h1 {
     font-size: 1.2rem;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--text-primary);
 }
 
 nav {
     display: flex;
+    flex-wrap: wrap;
     gap: 1.5rem;
 }
 
 nav a {
-    color: var(--text-muted);
+    color: var(--text-primary);
     text-decoration: none;
     font-size: 0.9rem;
     transition: color 0.2s;
 }
 
 nav a:hover {
-    color: var(--text);
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
 }
 
 main {
@@ -69,18 +85,18 @@ main {
 }
 
 footer {
-    background: var(--bg-card);
+    background: var(--bg-secondary);
     border-top: 1px solid var(--border);
     padding: 1rem 2rem;
     text-align: center;
     font-size: 0.8rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .card {
-    background: var(--bg-card);
+    background: var(--bg-secondary);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 12px;
     padding: 1.5rem;
     margin-bottom: 1rem;
 }
@@ -97,9 +113,10 @@ footer {
 }
 
 .stat-card {
-    background: var(--bg-card);
+    background: var(--bg-secondary);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-top: 3px solid var(--accent);
+    border-radius: 12px;
     padding: 1.5rem;
     text-align: center;
 }
@@ -108,13 +125,13 @@ footer {
     display: block;
     font-size: 2rem;
     font-weight: 700;
-    color: var(--accent);
+    color: var(--text-primary);
 }
 
 .stat-label {
     display: block;
     font-size: 0.85rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     margin-top: 0.25rem;
 }
 
@@ -131,21 +148,25 @@ footer {
     font-size: 1.5rem;
 }
 
+/* Dark text on accent/danger fills: white on #06b6d4 / #f87171 fails AA. */
 .btn {
     display: inline-block;
     background: var(--accent);
-    color: #fff;
-    border: none;
-    border-radius: 6px;
+    color: var(--bg-primary);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
     padding: 0.5rem 1rem;
     font-size: 0.9rem;
+    font-weight: 700;
     cursor: pointer;
     text-decoration: none;
     transition: background 0.2s;
 }
 
-.btn:hover {
+.btn:not(:disabled):hover {
     background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--bg-primary);
 }
 
 .btn-small {
@@ -155,10 +176,28 @@ footer {
 
 .btn-danger {
     background: var(--danger);
+    border-color: var(--danger);
+    color: var(--bg-primary);
 }
 
-.btn-danger:hover {
+.btn-danger:not(:disabled):hover {
     background: var(--danger-hover);
+    border-color: var(--danger-hover);
+    color: var(--bg-primary);
+}
+
+.btn:disabled, .btn[disabled] {
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+/* Accent outline is invisible against an accent fill; use a double ring. */
+.btn:focus-visible, .btn-danger:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--text-primary);
 }
 
 .upload-form {
@@ -169,30 +208,35 @@ footer {
 
 .upload-form input[type="file"] {
     background: var(--bg-input);
-    color: var(--text);
+    color: var(--text-primary);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 0.4rem;
     font-size: 0.85rem;
 }
 
-.alert {
-    padding: 0.75rem 1rem;
-    border-radius: 6px;
-    margin-bottom: 1rem;
+.upload-form label {
+    color: var(--text-primary);
+    font-weight: 600;
     font-size: 0.9rem;
 }
 
+.alert {
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+}
+
 .alert-success {
-    background: rgba(0, 184, 148, 0.15);
+    background: rgba(52, 211, 153, 0.12);
     border: 1px solid var(--success);
-    color: var(--success);
 }
 
 .alert-error {
-    background: rgba(225, 112, 85, 0.15);
+    background: rgba(248, 113, 113, 0.12);
     border: 1px solid var(--danger);
-    color: var(--danger);
 }
 
 .photo-grid {
@@ -202,9 +246,9 @@ footer {
 }
 
 .photo-card {
-    background: var(--bg-card);
+    background: var(--bg-secondary);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 12px;
     overflow: hidden;
 }
 
@@ -232,6 +276,7 @@ footer {
 .photo-name {
     display: block;
     font-size: 0.75rem;
+    color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -240,7 +285,7 @@ footer {
 .photo-date {
     display: block;
     font-size: 0.7rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     margin-top: 0.15rem;
 }
 
@@ -253,8 +298,12 @@ footer {
 .empty-state {
     grid-column: 1 / -1;
     text-align: center;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     padding: 3rem 0;
+}
+
+.panel-form {
+    overflow-x: auto;
 }
 
 .panel-table {
@@ -271,9 +320,14 @@ footer {
 }
 
 .panel-table th {
+    background: var(--bg-primary);
     font-size: 0.85rem;
-    color: var(--text-muted);
+    color: var(--text-primary);
     font-weight: 600;
+}
+
+.panel-table tbody tr:hover {
+    background: rgba(6, 182, 212, 0.06);
 }
 
 .panel-type {
@@ -285,9 +339,9 @@ footer {
 .interval-input {
     width: 70px;
     background: var(--bg-input);
-    color: var(--text);
+    color: var(--text-primary);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 8px;
     padding: 0.3rem 0.5rem;
     font-size: 0.85rem;
 }
@@ -306,13 +360,16 @@ footer {
 }
 
 .zone-link {
-    color: var(--accent);
-    text-decoration: underline;
+    color: var(--text-primary);
+    text-decoration: none;
     cursor: pointer;
 }
 
 .zone-link:hover {
-    color: var(--accent-hover, var(--accent));
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
 }
 
 .form-group {
@@ -322,19 +379,65 @@ footer {
 .form-group label {
     display: block;
     font-size: 0.85rem;
-    color: var(--text-muted);
+    font-weight: 600;
+    color: var(--text-primary);
     margin-bottom: 0.3rem;
 }
 
-.form-group input[type="text"],
-.form-group input[type="number"] {
-    width: 100%;
+.form-group small {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
+}
+
+/* Shared controls: covers text/password/number/select (password and select
+   were previously unstyled). File/checkbox/radio keep their own rules. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+select,
+textarea {
     background: var(--bg-input);
-    color: var(--text);
+    color: var(--text-primary);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 0.5rem 0.75rem;
     font-size: 0.9rem;
+}
+
+.form-group input[type="text"],
+.form-group input[type="password"],
+.form-group input[type="number"],
+.form-group select {
+    width: 100%;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):focus,
+select:focus,
+textarea:focus {
+    border-color: var(--accent-hover);
+}
+
+::placeholder {
+    color: var(--text-secondary);
+    opacity: 1;
+}
+
+option {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border-color: var(--border);
+    cursor: not-allowed;
+}
+
+[aria-invalid="true"] {
+    border-color: var(--danger);
 }
 
 input[type="checkbox"] {
@@ -342,6 +445,28 @@ input[type="checkbox"] {
     height: 18px;
     accent-color: var(--accent);
     cursor: pointer;
+}
+
+/* Keyboard focus: accent ring on dark surfaces. Buttons use the double
+   ring above because an accent outline vanishes against an accent fill. */
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.panel-table :focus-visible {
+    outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+    nav a, .btn {
+        min-height: 44px;
+        align-items: center;
+    }
+
+    nav a, .btn {
+        display: inline-flex;
+    }
 }
 
 @media (max-width: 600px) {
