@@ -17,7 +17,7 @@
     {{else}}
     <p><strong>API Key:</strong> <span style="color: var(--error);">Not configured</span></p>
     {{end}}
-    <p style="font-size: 0.85em; color: var(--dim);">Uses the Kilo Gateway API at api.kilo.ai. Get your API key from the <a href="https://app.kilo.ai" target="_blank">Kilo Dashboard</a>.</p>
+    <p style="font-size: 0.85em; color: var(--dim);">Uses the Kilo Gateway API at api.kilo.ai. Get an API key or personal access token (<code>kilo_pat_...</code>) from the <a href="https://app.kilo.ai" target="_blank">Kilo Dashboard</a>. If profile reads are rejected for your token type, the panel falls back to showing balance only.</p>
 </div>
 
 <form action="/admin/kilocode/update" method="POST" class="config-form">
@@ -25,7 +25,7 @@
     <div class="form-group">
         <label for="api_key">Kilo Gateway API Key</label>
         <input type="password" id="api_key" name="api_key" value="" autocomplete="off" placeholder="{{if .KilocodeAPIKey}}API key is set (enter new value to change){{else}}Enter API key from app.kilo.ai{{end}}">
-        <small>Find this at <a href="https://app.kilo.ai" target="_blank">app.kilo.ai</a> under API Keys</small>
+        <small>Find this at <a href="https://app.kilo.ai" target="_blank">app.kilo.ai</a> under API Keys or Personal access tokens (<code>kilo_pat_...</code>)</small>
     </div>
 
     <button type="submit" class="btn">Save Settings</button>
