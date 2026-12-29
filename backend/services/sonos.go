@@ -55,7 +55,21 @@ type SonosService struct {
 	configStore     *glancedb.ConfigStore
 	player          *Gonos.ZonePlayer
 	playerZone      string
+
+	// Coalescing/cache state for ListZones (admin discovery only; the
+	// ESP32 /panel/sonos path via Poll/resolvePlayer is unaffected).
+	zonesMu         sync.Mutex
+	zonesInFlight   chan struct{} // non-nil while a scan runs, closed when it finishes
+	zonesCache      []string
+	zonesCacheFP    string
+	zonesExpires    time.Time
+	discoverZonesFn func() ([]string, error) // test seam; nil means use discoverZoneNames
 }
+
+// zonesCacheTTL bounds how long a ListZones result is reused. It coalesces
+// rapid reloads/concurrent admin requests into a single discovery scan while
+// bounding staleness (including an empty result cached during an outage).
+const zonesCacheTTL = 10 * time.Second
 
 // discoveryMethod is how the service finds Sonos players. SSDP (multicast)
 // is the default and works when the backend runs on the host network; when
@@ -232,12 +246,13 @@ func (s *SonosService) currentZone() string {
 	return os.Getenv("SONOS_ZONE")
 }
 
-// ListZones returns the zone names of all players discovered on the local
-// network, for configuration discoverability. Errors yield nil.
-func (s *SonosService) ListZones() []string {
+// discoverZoneNames runs a single discovery scan and returns the zone names
+// of all players found, skipping players whose name cannot be read. Unlike
+// the previous ListZones it returns the discovery error to the caller.
+func (s *SonosService) discoverZoneNames() ([]string, error) {
 	players, err := s.discoverPlayers()
-	if err != nil || len(players) == 0 {
-		return nil
+	if err != nil {
+		return nil, err
 	}
 
 	zones := make([]string, 0, len(players))
@@ -246,7 +261,69 @@ func (s *SonosService) ListZones() []string {
 			zones = append(zones, name)
 		}
 	}
-	return zones
+	return zones, nil
+}
+
+// discoveryFingerprint identifies the discovery-relevant configuration. When
+// it changes (e.g. the admin saves a new method/timeout/IP range) the cached
+// zones are stale for the new configuration, so the next ListZones rescans.
+func (s *SonosService) discoveryFingerprint() string {
+	method := strings.ToLower(strings.TrimSpace(
+		configVal(s.configStore, "sonos_discovery_method", os.Getenv("SONOS_DISCOVERY_METHOD"))))
+	fp := method + "|" + s.discoveryTimeout().String()
+	if method == "ip_range" {
+		fp += "|" + configVal(s.configStore, "sonos_ip_range", os.Getenv("SONOS_IP_RANGE"))
+	}
+	return fp
+}
+
+// ListZones returns the zone names of all players discovered on the local
+// network, for configuration discoverability. Concurrent calls share a
+// single in-flight scan, and a fresh result is reused for zonesCacheTTL
+// (keyed by discoveryFingerprint). Errors yield an empty (non-nil) slice,
+// cached for the TTL so repeat polls during an outage don't each trigger a
+// new scan. Returned slices are copies.
+func (s *SonosService) ListZones() []string {
+	for {
+		fp := s.discoveryFingerprint()
+
+		s.zonesMu.Lock()
+		if s.zonesCacheFP == fp && time.Now().Before(s.zonesExpires) {
+			cached := append([]string{}, s.zonesCache...)
+			s.zonesMu.Unlock()
+			return cached
+		}
+		if s.zonesInFlight != nil {
+			done := s.zonesInFlight
+			s.zonesMu.Unlock()
+			<-done
+			continue
+		}
+
+		// Become the leader: run exactly one scan for all waiters.
+		done := make(chan struct{})
+		s.zonesInFlight = done
+		scanFn := s.discoverZonesFn
+		s.zonesMu.Unlock()
+
+		if scanFn == nil {
+			scanFn = s.discoverZoneNames
+		}
+		zones, scanErr := scanFn()
+		if scanErr != nil || zones == nil {
+			zones = []string{}
+		}
+
+		s.zonesMu.Lock()
+		s.zonesCache = append([]string{}, zones...)
+		s.zonesCacheFP = fp
+		s.zonesExpires = time.Now().Add(zonesCacheTTL)
+		s.zonesInFlight = nil
+		close(done)
+		result := append([]string{}, s.zonesCache...)
+		s.zonesMu.Unlock()
+		return result
+	}
 }
 
 // pickZone selects a player whose zone name or IP address matches the

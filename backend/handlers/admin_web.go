@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"html/template"
 	"io"
 	"log"
@@ -38,7 +39,6 @@ type pageData struct {
 	CalendarName   string
 	KilocodeAPIKey string
 	SonosZone      string
-	SonosZones     []string
 	SonosMethod    string
 	SonosIPRange   string
 	SonosTimeout   int
@@ -537,7 +537,13 @@ func AdminKilocodeUpdateHandler(configStore *glancedb.ConfigStore) http.HandlerF
 	}
 }
 
-func AdminSonosPageHandler(configStore *glancedb.ConfigStore, sonosService *services.SonosService, version string) http.HandlerFunc {
+// sonosZoneLister abstracts Sonos zone discovery for the admin handlers,
+// so the page shell handler never needs to block on a scan.
+type sonosZoneLister interface {
+	ListZones() []string
+}
+
+func AdminSonosPageHandler(configStore *glancedb.ConfigStore, sonosService sonosZoneLister, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		zone, method, ipRange, timeout := loadSonosConfig(configStore)
 
@@ -551,10 +557,9 @@ func AdminSonosPageHandler(configStore *glancedb.ConfigStore, sonosService *serv
 			SonosTimeout: timeout,
 		}
 
-		// Best-effort list of discovered zones to help fill in the selector.
-		if sonosService != nil {
-			data.SonosZones = sonosService.ListZones()
-		}
+		// Zone discovery is async via /admin/sonos/zones so the shell
+		// never blocks on a scan; the template shows a scanning
+		// placeholder that the client-side script populates.
 
 		if msg := r.URL.Query().Get("error"); msg != "" {
 			data.Error = msg
@@ -564,6 +569,26 @@ func AdminSonosPageHandler(configStore *glancedb.ConfigStore, sonosService *serv
 		}
 
 		renderWithContent(w, "sonos-content", data)
+	}
+}
+
+// AdminSonosZonesHandler returns discovered Sonos zone names as JSON for
+// the async population of the Sonos admin page. This endpoint (its own
+// request only) blocks until the coalesced scan completes; nil service or
+// nil zones yield an empty array, never null.
+func AdminSonosZonesHandler(sonosService sonosZoneLister) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		zones := []string{}
+		if sonosService != nil {
+			if list := sonosService.ListZones(); list != nil {
+				zones = list
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(struct {
+			Zones []string `json:"zones"`
+		}{Zones: zones})
 	}
 }
 

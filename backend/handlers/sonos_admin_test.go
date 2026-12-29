@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	glancedb "github.com/CoraCodeDev/glance/db"
 )
@@ -127,5 +130,107 @@ func TestAdminSonosUpdateHandler_InvalidTimeout(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	if !strings.Contains(loc, "error=Timeout") {
 		t.Errorf("expected timeout validation error redirect, got %q", loc)
+	}
+}
+
+// fakeSonosZoneLister records ListZones calls and can simulate a slow scan.
+type fakeSonosZoneLister struct {
+	zones []string
+	delay time.Duration
+	calls int32
+}
+
+func (f *fakeSonosZoneLister) ListZones() []string {
+	atomic.AddInt32(&f.calls, 1)
+	if f.delay > 0 {
+		time.Sleep(f.delay)
+	}
+	return f.zones
+}
+
+func TestAdminSonosPageHandler_DoesNotWaitForDiscovery(t *testing.T) {
+	fake := &fakeSonosZoneLister{zones: []string{"Kitchen"}, delay: 5 * time.Second}
+	handler := AdminSonosPageHandler(glancedb.NewConfigStore(nil), fake, "dev")
+
+	req := httptest.NewRequest("GET", "/admin/sonos", nil)
+	rec := httptest.NewRecorder()
+	start := time.Now()
+	handler.ServeHTTP(rec, req)
+	elapsed := time.Since(start)
+
+	if elapsed >= time.Second {
+		t.Errorf("page handler took %v; expected <1s (must not wait for discovery)", elapsed)
+	}
+	if got := atomic.LoadInt32(&fake.calls); got != 0 {
+		t.Errorf("expected ListZones called 0 times by page handler, got %d", got)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Sonos Now Playing Configuration") {
+		t.Error("expected page header in rendered body")
+	}
+	if !strings.Contains(body, "Scanning for Sonos players") {
+		t.Error("expected scanning placeholder in rendered body")
+	}
+	if !strings.Contains(body, "sonos_zone") {
+		t.Error("expected sonos_zone field on the page")
+	}
+	if !strings.Contains(body, "Discovery Method") {
+		t.Error("expected discovery method field on the page")
+	}
+}
+
+func TestAdminSonosZonesHandler_ReturnsZones(t *testing.T) {
+	fake := &fakeSonosZoneLister{zones: []string{"Kitchen", "Living Room"}}
+	handler := AdminSonosZonesHandler(fake)
+
+	req := httptest.NewRequest("GET", "/admin/sonos/zones", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("expected Content-Type application/json, got %q", ct)
+	}
+	var payload struct {
+		Zones []string `json:"zones"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if len(payload.Zones) != 2 || payload.Zones[0] != "Kitchen" || payload.Zones[1] != "Living Room" {
+		t.Errorf("expected [Kitchen Living Room], got %v", payload.Zones)
+	}
+}
+
+func TestAdminSonosZonesHandler_EmptyIsNotNull(t *testing.T) {
+	fake := &fakeSonosZoneLister{zones: nil}
+	handler := AdminSonosZonesHandler(fake)
+
+	req := httptest.NewRequest("GET", "/admin/sonos/zones", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"zones":[]`) {
+		t.Errorf("expected empty array (not null) in body, got %q", rec.Body.String())
+	}
+
+	nilHandler := AdminSonosZonesHandler(nil)
+	req2 := httptest.NewRequest("GET", "/admin/sonos/zones", nil)
+	rec2 := httptest.NewRecorder()
+	nilHandler.ServeHTTP(rec2, req2)
+
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected 200 for nil service, got %d", rec2.Code)
+	}
+	if !strings.Contains(rec2.Body.String(), `"zones":[]`) {
+		t.Errorf("expected empty array (not null) for nil service, got %q", rec2.Body.String())
 	}
 }

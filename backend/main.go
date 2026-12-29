@@ -85,6 +85,7 @@ func main() {
 		r.Get("/calendar", handlers.AdminCalendarPageHandler(configStore, Version))
 		r.Get("/kilocode", handlers.AdminKilocodePageHandler(configStore, Version))
 		r.Get("/sonos", handlers.AdminSonosPageHandler(configStore, sonosService, Version))
+		r.Get("/sonos/zones", handlers.AdminSonosZonesHandler(sonosService))
 		r.Get("/photo/{id}", handlers.AdminPhotoPreviewHandler(photoService))
 
 		r.Post("/photos/upload", handlers.AdminPhotosUploadWebHandler(photoService))
