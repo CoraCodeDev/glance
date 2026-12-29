@@ -7,6 +7,40 @@ import time
 import config
 
 
+def _uk_dst_offset(now):
+    """3600 during British Summer Time, else 0.
+
+    BST runs from 01:00 UTC on the last Sunday of March until 01:00 UTC
+    on the last Sunday of October. The RTC holds UTC (NTP), and on this
+    port localtime() == gmtime(), so mktime()/gmtime() are UTC-based.
+    """
+    year = time.gmtime(now)[0]
+
+    def last_sunday(month):
+        weekday = time.gmtime(time.mktime((year, month, 31, 0, 0, 0, 0, 1)))[6]
+        # weekday: Mon=0 .. Sun=6; days since Sunday of the 31st:
+        return 31 - ((weekday - 6) % 7)
+
+    start = time.mktime((year, 3, last_sunday(3), 1, 0, 0, 0, 1))
+    end = time.mktime((year, 10, last_sunday(10), 1, 0, 0, 0, 1))
+    return 3600 if start <= now < end else 0
+
+
+def _localtime():
+    """Local broken-down time for the configured zone.
+
+    config.TZ_OFFSET is either "UK" (automatic BST/GMT) or a fixed
+    numeric offset in hours from UTC (e.g. 0, 1, 5.5, -5).
+    """
+    now = time.time()
+    tz = getattr(config, "TZ_OFFSET", 0)
+    if isinstance(tz, str) and tz.upper() == "UK":
+        offset = _uk_dst_offset(now)
+    else:
+        offset = int(tz * 3600)
+    return time.localtime(now + offset)
+
+
 class ClockPanel(Panel):
     BG = st7789.color565(15, 23, 42)
 
@@ -30,8 +64,7 @@ class ClockPanel(Panel):
 
         self.tft.fill(self.BG)
 
-        now = time.time() + (config.TZ_OFFSET * 3600)
-        lt = time.localtime(now)
+        lt = _localtime()
 
         hh = "{:02d}".format(lt[3])
         mm = "{:02d}".format(lt[4])

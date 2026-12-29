@@ -10,5 +10,7 @@ API_KEY = "changeme"
 # Backend server IP + port
 API_HOST = "http://192.168.1.100:8080"
 
-# Timezone offset from UTC (UK=0, BST=1)
-TZ_OFFSET = 1
+# Timezone: "UK" = automatic BST/GMT daylight saving (UTC+1 from 01:00 UTC
+# last Sunday of March to 01:00 UTC last Sunday of October, else UTC).
+# Or use a fixed numeric offset in hours from UTC (0=GMT, 1=BST, 5.5, -5...).
+TZ_OFFSET = "UK"
