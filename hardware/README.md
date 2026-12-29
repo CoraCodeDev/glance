@@ -27,19 +27,19 @@ repository is MIT-licensed (see the root `LICENSE`); the MIT licence does
 
 ## Model files
 
-The model file is **not in this repository yet**. Dave will add it before
-the repository goes public, at the expected location:
+The print-ready model is in this repository:
 
-- `hardware/glance-enclosure.3mf` (~1.3 MB; single plate/print profile)
-  — **not yet committed, do not expect it in this checkout**
+- `hardware/models/glance-enclosure.3mf` — single-plate Bambu Studio
+  project (Glance Base + Glance Base Lid) with the published 0.2 mm
+  print profile. Also on MakerWorld:
+  <https://makerworld.com/en/models/3192511-glance>
+- `hardware/models/glance.step` and `hardware/models/glance-base.step`
+  — STEP exports of the enclosure parts.
+- `hardware/sources/glance.FCStd` and `hardware/sources/glance-base.FCStd`
+  — editable FreeCAD sources, if you want to adapt the design.
 
-Until then, download the model from MakerWorld:
-<https://makerworld.com/en/models/3192511-glance>
-
-If editable source files are supplied later (e.g. FreeCAD sources or
-STEP exports), they are expected to live under `hardware/` alongside the
-`.3mf`. There are no FreeCAD/STEP sources in the repo at the time of
-writing — say so plainly rather than assuming otherwise.
+Licence for the enclosure files: CC BY-NC-SA as published on
+MakerWorld (see the licence note at the top of this file).
 
 ## Bill of materials
 
@@ -47,16 +47,12 @@ writing — say so plainly rather than assuming otherwise.
 |------|----------|-------|
 | 2.0" TFTSPI display (ST7789, 240x320) | 1 | The enclosure is sized for a 2.0" ST7789 TFT module |
 | Waveshare ESP32-C3-Zero | 1 | The enclosure is tailored to this board |
-| M3 screws | see below | Count needs checking — see discrepancy note |
+| M3 x 5mm screws | 8 | 4 securing the base + 4 securing the screen (designer-confirmed) |
 | PLA filament | — | Example used on MakerWorld: PLA Basic, Mistletoe Green; any suitable PLA works |
 
-> **M3 screw count — discrepancy to check:** the MakerWorld bill of
-> materials lists "M3 x 5 Screw x2" (two screws), while the MakerWorld
-> summary text says "4 x M3 Screws (for securing the base)". Both numbers
-> are quoted here as published; they do not agree. Check the model/BOM
-> when you print and use the count that matches your printed parts —
-> and if you spot which is correct, please open an issue or PR.
-> This guide deliberately does not silently pick one.
+> **M3 screw count:** 8 in total — 4 x M3x5 secure the base and
+> 4 x M3x5 secure the screen (confirmed by the designer; an earlier
+> MakerWorld BOM listing of x2 was incorrect).
 
 You will also need jumper wires or solder for the display connections
 (see Wiring below), and a USB cable/power supply for the ESP32-C3-Zero.
@@ -91,7 +87,8 @@ Design features to know about:
    below — do not guess pin numbers.
 4. Seat the board and display, route the cable neatly, and close the
    clip-fit top.
-5. Secure the base with the M3 screws (see the screw-count note above).
+5. Secure the base with 4 x M3x5 screws and the screen with
+   4 x M3x5 screws (8 total).
 6. Flash and upload the firmware (below), power the unit, and check the
    carousel on the desk stand.
 
