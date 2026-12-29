@@ -68,6 +68,27 @@ nano config.py  # set SSID, PASSWORD, API_KEY
 ```bash
 cp .env.example .env
 nano .env  # set GLANCE_API_KEY and DB_PASSWORD (and ADMIN_PASSWORD on the server)
+```
+
+Then either:
+
+**Option A — Prebuilt image (recommended for users):** the production
+compose file pulls `ghcr.io/coracodedev/glance` for you — no local build.
+
+```bash
+docker compose -f docker-compose.prod.yml up -d
+```
+
+For reproducible deploys, pin a version tag (`:vX.Y.Z`) instead of
+`:latest` in the `image:` line in `docker-compose.prod.yml`, and update
+with `docker compose -f docker-compose.prod.yml pull` (then `up -d` again).
+
+> While this repo is still private (testing), run `docker login ghcr.io`
+> with a read:packages token first; once public, no login is needed.
+
+**Option B — Build from source (developers):**
+
+```bash
 docker compose up -d
 ```
 
