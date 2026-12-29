@@ -52,6 +52,14 @@ Use `st7789_mpy` firmware for C3: `GENERIC_C3/firmware.bin`
 Flash command differs: `esptool.py --chip esp32c3 write_flash 0x0 firmware.bin`
 (ESP32 uses `-z 0x1000`, C3 uses `0x0`)
 
+> **Fonts must be uploaded on C3:** `GENERIC-7789` freezes the `fonts` package into
+> firmware, but `GENERIC_C3` only freezes `st7789` — booting without them fails with
+> `ImportError: no module named 'fonts'` at `main.py:20`. Upload `esp32/fonts/`
+> (the four modules Glance imports, vendored from `russhughes/st7789_mpy`
+> `fonts/bitmap/`, MIT) to the device `/fonts/` directory. Verified on Waveshare
+> ESP32-C3-Zero with MicroPython 1.29.0 (`ESP32_GENERIC_C3`): with fonts uploaded,
+> the device boots, connects WiFi, and runs the full carousel.
+
 ### 3. WiFi Power Cycling
 
 The C3 has a newer WiFi stack. The aggressive 8-second power cycling between retries
@@ -62,7 +70,7 @@ power cycle entirely — test on hardware first.
 
 | Concern | Risk |
 |---------|------|
-| `wlan.connect(..., bssid=target_bssid)` — C3 firmware may not support `bssid=` kwarg | Low — code has fallback without bssid |
+| `wlan.connect(..., bssid=target_bssid)` — C3 firmware may not support `bssid=` kwarg | **Verified working** on `GENERIC_C3` MicroPython 1.29.0 — connected on attempt 1 (no power-cycle needed) |
 | Memory — C3 has ~18% less heap (400KB vs 520KB SRAM) | Medium — test with large photos, add `gc.collect()` before JPG decode |
 | WiFi reconnection stability | Low — C3 WiFi is generally more reliable |
 
@@ -74,7 +82,7 @@ power cycle entirely — test on hardware first.
 - `time.ticks_ms()`, `time.ticks_diff()` — portable
 - `urequests`, `socket`, `ujson` — portable
 - `gc.collect()`, `gc.mem_free()` — identical API
-- `st7789` driver / fonts / JPG decode — same API, C3 firmware exists
+- `st7789` driver / JPG decode — same API, C3 firmware exists (fonts package itself must be uploaded — see Firmware above)
 - `/icons/` filesystem path — identical
 - All panel files — no chip-specific code
 - `main.py` WiFi/NTP/pre-fetch logic — fully portable
