@@ -131,6 +131,7 @@ C3-Zero flow (including its `GENERIC_C3` firmware and flashing at `0x0`):
 The backend (Go + Postgres via Docker Compose) serves the panel data.
 Follow the root README Quick Start: copy `.env.example` to `.env`, set
 `GLANCE_API_KEY`, `ADMIN_PASSWORD` and `DB_PASSWORD`, then run `docker compose up -d`.
+Alternatively, users can pull the published prebuilt image instead of building — see Option A in the [root README](../README.md#3-start-backend).
 The admin UI is then at `http://<your-host>:8080/admin/` (sign in with
 the admin password configured on the server).
 
